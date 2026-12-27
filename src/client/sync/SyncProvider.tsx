@@ -1,10 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { now } from '../../shared/clock'
 import { useSession } from '../auth/session'
+import { installErrorCapture } from '../diagnostics/capture'
+import { logEvent, sendPending } from '../diagnostics/events'
 import { createSyncEngine, type SyncEngine } from './engine'
 
 type Sync = { engine: SyncEngine; householdId: string }
-const SyncContext = createContext<Sync | null>(null)
+export const SyncContext = createContext<Sync | null>(null)
 
 export function useSync(): Sync {
   const s = useContext(SyncContext)
@@ -23,13 +25,21 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     db: session.db,
     now,
     build: __BUILD_NUMBER__,
-    onEvent: (e) => { void session.db.events.add(e) },
+    onEvent: (e) => { void logEvent(session.db, e.level, e.event, e.details) },
   }), [session.db])
 
   useEffect(() => {
     engine.start(() => active.current || null)
-    const off = engine.status$.subscribe(() => { if (engine.status$.get().state === 'signed_out') session.signedOut() })
-    return () => { off(); engine.stop() }
+    const stopCapture = installErrorCapture(session.db)
+    let last = engine.status$.get().state
+    const off = engine.status$.subscribe(() => {
+      const state = engine.status$.get().state
+      if (state === 'signed_out') session.signedOut()
+      // Reports of problems go out whenever a sync has just worked, so they never need their own timer.
+      if (state === 'synced' && last !== 'synced') void sendPending(session.db, (...a) => globalThis.fetch(...a), __BUILD_NUMBER__)
+      last = state
+    })
+    return () => { off(); stopCapture(); engine.stop() }
   }, [engine, session])
 
   // Switching household syncs the new one straight away.

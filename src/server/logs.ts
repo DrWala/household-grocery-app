@@ -1,4 +1,5 @@
 import { newId } from '../shared/ids'
+import { cleanDetails, LABEL } from '../shared/logs'
 
 export type ClientEvent = {
   level: 'info' | 'warn' | 'error'
@@ -11,27 +12,7 @@ export const MAX_EVENTS_PER_REQUEST = 100
 export const MAX_EVENTS_PER_SESSION_PER_DAY = 200
 const DAY = 24 * 60 * 60 * 1000
 const RETENTION = 30 * DAY
-const LABEL = /^[a-z0-9_.:-]{1,60}$/
 const LEVELS = ['info', 'warn', 'error']
-const INVITE_SHAPE = /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{3}/
-const TOKEN_SHAPE = /^[A-Za-z0-9_\-+/=]{32,}$/
-
-/** Keeps only plain labels and short values; anything that looks like a code or token is dropped. */
-export function cleanDetails(details: unknown): Record<string, string | number | boolean> {
-  const out: Record<string, string | number | boolean> = {}
-  if (typeof details !== 'object' || details === null || Array.isArray(details)) return out
-  for (const [k, v] of Object.entries(details)) {
-    if (!LABEL.test(k)) continue
-    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
-    else if (typeof v === 'boolean') out[k] = v
-    else if (typeof v === 'string') {
-      const s = v.slice(0, 200)
-      if (INVITE_SHAPE.test(s) || TOKEN_SHAPE.test(s)) continue
-      out[k] = s
-    }
-  }
-  return out
-}
 
 /**
  * Stores events a device (or the server itself) reports. Never stores names, notes, codes or tokens.

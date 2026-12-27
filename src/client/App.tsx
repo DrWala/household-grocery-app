@@ -30,7 +30,7 @@ function Shell() {
   else if (p[0] === 'recent') screen = <Recent />
   else if (p[0] === 'inventory') screen = <Inventory />
   else if (p[0] === 'settings') screen = <Settings />
-  else if (p[0] === 'diagnostics') screen = <Diagnostics />
+  else if (p[0] === 'diagnostics') screen = <Diagnostics updater={updater} />
   else screen = <Lists />
   const tab = ['recent', 'inventory', 'settings'].includes(p[0]) ? p[0] : p[0] ? '' : 'lists'
   return (
