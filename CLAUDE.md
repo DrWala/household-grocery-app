@@ -9,9 +9,12 @@
 - One deploy command: runs the full test suite and production build, applies all migrations to a fresh local DB and to one holding sample data from the previous version, and stops on any failure.
 - Never deploy automatically. Deploy only after the owner has tried the change locally and approved it. No Cloudflare sign-in or deploy before Phase 6.
 - Ordinary local commands never read or change production. Only commands ending in `:live`, plus the deploy command, may touch it.
-- Provide commands to: start everything, reset the local DB, load sample data (two households, several people, four places; all invented), and `phone` (production build over HTTPS on the home network via `mkcert`; never commit the certificate or key).
+- Provide commands to: start everything, reset the local DB, load sample data (two households, several people, four places; all invented), and `phone` (serves the app over plain `http://` on the home network; no local HTTPS or `mkcert`). Plain http has no service worker, `crypto.randomUUID`, `crypto.subtle` or wake lock, so the app must work without them (IDs via `crypto.getRandomValues`, wake lock optional) and the dev cookie setting must cover this command. Offline and install on a real phone are tested in Phase 6; until then test offline in a desktop browser on `localhost`.
 - Local secrets go in an uncommitted `.dev.vars`. A dev-only cookie setting may be needed on `localhost`; production always uses `Secure`.
 - Server and client take time from one replaceable clock. It must not exist in production builds, and a test checks this.
+
+## Tooling
+- Node 22 (see `.nvmrc`); the system default Node is too old for current Vite.
 
 ## Git and public repository rules (spec 4.4)
 - The GitHub repository is **public**. Never commit secrets or personal data: not in code, tests, sample data, screenshots, commit messages or this file. Use invented people, shops and items.
