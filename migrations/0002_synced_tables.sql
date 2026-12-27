@@ -76,3 +76,6 @@ CREATE TABLE sources (
 );
 CREATE INDEX sources_household_rev ON sources(household_id, rev);
 CREATE UNIQUE INDEX sources_unique ON sources(household_id, item_id, place_id, shop_id);
+
+-- Lets the apply batch prove that the revision bump it made is its own (see src/server/sync/apply.ts).
+ALTER TABLE households ADD COLUMN batch_id TEXT;
