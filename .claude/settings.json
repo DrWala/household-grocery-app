@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "ask": [
+      "Bash(npm run deploy*)",
+      "Bash(npm run *:live*)",
+      "Bash(npx wrangler deploy*)",
+      "Bash(wrangler deploy*)",
+      "Bash(*wrangler*--remote*)",
+      "Bash(*wrangler*login*)",
+      "Bash(git push*)"
+    ]
+  }
+}

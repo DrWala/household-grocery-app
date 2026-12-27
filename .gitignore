@@ -1,0 +1,39 @@
+# Private spec and data
+SPEC.md
+private/
+
+# Secrets
+.dev.vars
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
+certs/
+wrangler.production.toml
+production.config.json
+
+# Local databases, backups, imports
+.wrangler/
+*.sqlite
+*.sqlite3
+*.db
+backups/
+*.backup.json
+*.csv
+
+# Test output
+screenshots/
+playwright-report/
+test-results/
+coverage/
+
+# Build and deps
+node_modules/
+dist/
+.DS_Store
+
+# Personal Claude Code settings
+.claude/settings.local.json
+.claude/*.local.*

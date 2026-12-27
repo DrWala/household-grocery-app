@@ -1,0 +1,5 @@
+{
+  "appUrl": "https://YOUR-APP.YOUR-SUBDOMAIN.workers.dev",
+  "cloudflareAccountId": "YOUR_ACCOUNT_ID",
+  "d1DatabaseId": "YOUR_DATABASE_ID"
+}

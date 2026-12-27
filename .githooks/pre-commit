@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Blocks forbidden file types and obvious secrets, even if force-added.
+set -u
+fail=0
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+blocked_re='(^|/)(SPEC\.md|\.dev\.vars|\.env(\..*)?|wrangler\.production\.toml|production\.config\.json)$|(^|/)(private|certs|backups|screenshots|playwright-report|test-results|\.wrangler)/|\.(pem|key|crt|p12|sqlite3?|db|csv)$|\.backup\.json$|(^|/)\.claude/settings\.local\.json$'
+bad=$(echo "$staged" | grep -E "$blocked_re")
+if [ -n "$bad" ]; then
+  echo "pre-commit: blocked file types staged:"; echo "$bad" | sed 's/^/  /'; fail=1
+fi
+
+secret_re='(-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-[A-Za-z0-9]{32,}|CLOUDFLARE_API_TOKEN\s*[=:]\s*\S{10,}|(api[_-]?key|secret|token|password)["'"'"']?\s*[=:]\s*["'"'"'][A-Za-z0-9/+_-]{20,}["'"'"'])'
+hits=$(git diff --cached -U0 --no-color -- . ':!.githooks/pre-commit' | grep -E '^\+[^+]' | grep -Ein "$secret_re")
+if [ -n "$hits" ]; then
+  echo "pre-commit: possible secret in staged changes:"; echo "$hits" | cut -c1-120 | sed 's/^/  /'; fail=1
+fi
+[ $fail -ne 0 ] && echo "Commit blocked." && exit 1
+exit 0

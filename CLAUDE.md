@@ -1,0 +1,24 @@
+# Household Grocery App
+
+**At the start of every session, read `SPEC.md` in full.** It is the source of truth and is git-ignored (kept locally only). When a product rule changes, update `SPEC.md` before the code. Build one phase at a time and stop at the end of each phase so the owner can try it locally.
+
+## Local first, always (spec 4.3)
+- Every feature, fix and migration must run and be tested locally before deployment. Running locally never needs a Cloudflare account or login; use Wrangler local mode (Worker + local D1).
+- Do not use a Cloudflare feature or outside service that cannot run locally. If one seems necessary, ask the owner first.
+- Same code and migrations locally and in production; only configuration and secrets differ.
+- One deploy command: runs the full test suite and production build, applies all migrations to a fresh local DB and to one holding sample data from the previous version, and stops on any failure.
+- Never deploy automatically. Deploy only after the owner has tried the change locally and approved it. No Cloudflare sign-in or deploy before Phase 6.
+- Ordinary local commands never read or change production. Only commands ending in `:live`, plus the deploy command, may touch it.
+- Provide commands to: start everything, reset the local DB, load sample data (two households, several people, four places; all invented), and `phone` (production build over HTTPS on the home network via `mkcert`; never commit the certificate or key).
+- Local secrets go in an uncommitted `.dev.vars`. A dev-only cookie setting may be needed on `localhost`; production always uses `Secure`.
+- Server and client take time from one replaceable clock. It must not exist in production builds, and a test checks this.
+
+## Git and public repository rules (spec 4.4)
+- The GitHub repository is **public**. Never commit secrets or personal data: not in code, tests, sample data, screenshots, commit messages or this file. Use invented people, shops and items.
+- Ignored: `SPEC.md`, `private/`, `.dev.vars`, `.env*`, certificates and keys, local databases, backups, CSV imports, test screenshots and reports, personal Claude Code settings. Real inventory files and backups go in `private/`.
+- The live app address, Cloudflare account ID and database ID live in an ignored production config file; commit only the example with placeholders.
+- A pre-commit hook (`.githooks/pre-commit`, enabled with `git config core.hooksPath .githooks`) blocks the ignored file types and scans for secrets.
+- Before the first push, show the owner the full committed file list and scan the whole history. If a secret is ever pushed, replace it immediately; deleting it from the repo is not enough.
+- Commit each small working change with tests passing. One branch per phase, merged when the owner accepts the phase. Fix bugs by writing a failing test first.
+- Deploy commands, every `:live` command and any Wrangler command using `--remote` need the owner's approval (enforced in `.claude/settings.json`).
+- Tell the owner when they need to do something themselves.
