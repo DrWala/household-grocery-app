@@ -82,7 +82,7 @@ describe('applyOps', () => {
     expect(await row('shops', 's1')).toBeNull()
   })
 
-  it('accepts a reference to a row created earlier in the same batch, but not to a deleted one', async () => {
+  it('accepts a reference to a row created earlier in the same batch, and rejects one to an item that does not exist', async () => {
     await seedAccounts(env.DB)
     const pl = op('places', 'p1', { name: 'Place' })
     const sh = op('shops', 's1', { place_id: 'p1', name: 'Shop' })
