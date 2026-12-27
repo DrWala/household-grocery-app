@@ -1,58 +1,96 @@
 import { useState } from 'react'
-import { useApp } from '../store'
 import { useSession } from '../auth/session'
+import { addCategory, addPlace, addShop, hidePlace, setShowAtHome, unhidePlace, ValidationError } from '../data/places'
+import { useCategories, useDataCtx, usePlaces, useShops } from '../data/hooks'
+import type { Row } from '../../shared/sync/types'
 import { go } from '../router'
 import { Top } from '../ui'
 
+/** Runs an edit; a ValidationError becomes a message next to the field, anything else is a real problem. */
+function useAttempt() {
+  const [error, setError] = useState('')
+  const attempt = async (fn: () => Promise<unknown>) => {
+    try { await fn(); setError(''); return true } catch (e) {
+      if (e instanceof ValidationError) { setError(e.message); return false }
+      throw e
+    }
+  }
+  return { error, attempt }
+}
+
+function PlaceCard({ place }: { place: Row }) {
+  const ctx = useDataCtx()
+  const shops = useShops(place.id as string)
+  const [shop, setShop] = useState('')
+  const { error, attempt } = useAttempt()
+  const name = place.name as string
+  return (
+    <div className="card">
+      <b>{name}</b>
+      <label className="check-row">
+        <input type="checkbox" checked={Boolean(place.show_at_home)} onChange={(e) => void setShowAtHome(ctx, place.id, e.target.checked)} />
+        <span>Show "At home quantity" when planning</span>
+      </label>
+      {shops.map((sh) => <div key={sh.id} className="muted">Shop: {sh.name as string}{sh.note ? ` (${sh.note as string})` : ''}</div>)}
+      <div className="inline">
+        <input placeholder="New shop name" aria-label={`New shop in ${name}`} value={shop} onChange={(e) => setShop(e.target.value)} />
+        <button className="btn small" onClick={async () => { if (await attempt(() => addShop(ctx, place.id, shop, ''))) setShop('') }}>Add shop</button>
+      </div>
+      {error && <p role="alert" className="error">{error}</p>}
+      <button className="btn small ghost" aria-label={`Hide ${name}`} onClick={() => void hidePlace(ctx, place.id)}>Hide this place</button>
+    </div>
+  )
+}
+
 export function Settings() {
-  const { s, d, go: act } = useApp()
   const session = useSession()
+  const ctx = useDataCtx()
+  const places = usePlaces({ includeHidden: true })
+  const categories = useCategories()
   const [place, setPlace] = useState('')
   const [cat, setCat] = useState('')
-  const [shop, setShop] = useState<Record<string, string>>({})
+  const placeForm = useAttempt()
+  const catForm = useAttempt()
+  const shown = places.filter((p) => p.hidden_at === null)
+  const hidden = places.filter((p) => p.hidden_at !== null)
   return (
     <>
       <Top title="Household settings" backLabel={null} />
       <p className="muted">Signed in as {session.user.name}</p>
       <h3 className="shop-h">Household</h3>
       <div className="seg" role="group" aria-label="Switch household">
-        {session.households.map((h) => {
-          // Prototype screens still use sample data; match by name so switching feels real.
-          const sample = Object.entries(s.hs).find(([, v]) => v.name === h.name)?.[0]
-          return (
-            <button key={h.id} className={s.hs[s.hid].name === h.name ? 'on' : ''}
-              onClick={() => { if (sample) act({ t: 'household', hid: sample }); go('') }}>{h.name}</button>
-          )
-        })}
+        {session.households.map((h) => (
+          <button key={h.id} className={session.activeHouseholdId === h.id ? 'on' : ''} onClick={() => { session.setActiveHouseholdId(h.id); go('') }}>{h.name}</button>
+        ))}
       </div>
       <button className="btn" onClick={() => void session.signOut()}>Sign out</button>
 
       <h3 className="shop-h">Places and shops</h3>
-      {d.places.map((p) => (
-        <div key={p.id} className="card">
-          <b>{p.name}</b>
-          <label className="check-row">
-            <input type="checkbox" checked={p.showAtHome} onChange={(e) => act({ t: 'editPlace', id: p.id, showAtHome: e.target.checked })} />
-            <span>Show "At home quantity" when planning</span>
-          </label>
-          {p.shops.map((sh) => <div key={sh.id} className="muted">Shop: {sh.name}{sh.note && ` (${sh.note})`}</div>)}
-          <div className="inline">
-            <input placeholder="New shop name" aria-label={`New shop in ${p.name}`} value={shop[p.id] ?? ''} onChange={(e) => setShop((x) => ({ ...x, [p.id]: e.target.value }))} />
-            <button className="btn small" disabled={!(shop[p.id] ?? '').trim()} onClick={() => { act({ t: 'addShop', placeId: p.id, name: shop[p.id].trim(), note: '' }); setShop((x) => ({ ...x, [p.id]: '' })) }}>Add shop</button>
-          </div>
-        </div>
-      ))}
+      {shown.map((p) => <PlaceCard key={p.id} place={p} />)}
       <div className="inline">
         <input placeholder="New place, e.g. Costco" aria-label="New place name" value={place} onChange={(e) => setPlace(e.target.value)} />
-        <button className="btn small" disabled={!place.trim()} onClick={() => { act({ t: 'addPlace', name: place.trim() }); setPlace('') }}>Add place</button>
+        <button className="btn small" onClick={async () => { if (await placeForm.attempt(() => addPlace(ctx, place))) setPlace('') }}>Add place</button>
       </div>
+      {placeForm.error && <p role="alert" className="error">{placeForm.error}</p>}
+
+      {hidden.length > 0 && (
+        <>
+          <h3 className="shop-h">Hidden places</h3>
+          {hidden.map((p) => (
+            <div key={p.id} className="card"><span>{p.name as string}</span>{' '}
+              <button className="btn small" aria-label={`Show ${p.name as string} again`} onClick={() => void unhidePlace(ctx, p.id)}>Show again</button>
+            </div>
+          ))}
+        </>
+      )}
 
       <h3 className="shop-h">Categories</h3>
-      <div className="chips">{d.categories.map((c) => <span key={c.id} className="chip">{c.name}</span>)}</div>
+      <div className="chips">{categories.map((c) => <span key={c.id} className="chip">{c.name as string}</span>)}</div>
       <div className="inline">
         <input placeholder="New category" aria-label="New category name" value={cat} onChange={(e) => setCat(e.target.value)} />
-        <button className="btn small" disabled={!cat.trim()} onClick={() => { act({ t: 'addCategory', name: cat.trim() }); setCat('') }}>Add category</button>
+        <button className="btn small" onClick={async () => { if (await catForm.attempt(() => addCategory(ctx, cat))) setCat('') }}>Add category</button>
       </div>
+      {catForm.error && <p role="alert" className="error">{catForm.error}</p>}
 
       <h3 className="shop-h">More</h3>
       <button className="card row-btn" onClick={() => alert('CSV import arrives in Phase 5.')}><span className="grow"><b>Import from CSV</b><span className="muted block">Coming in Phase 5</span></span></button>

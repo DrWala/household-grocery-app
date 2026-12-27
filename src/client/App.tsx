@@ -1,4 +1,4 @@
-import { AppProvider, useApp } from './store'
+import { AppProvider } from './store'
 import { useHash, go } from './router'
 import { Lists } from './screens/Lists'
 import { PlaceList } from './screens/PlaceList'
@@ -10,6 +10,7 @@ import { Inventory } from './screens/Inventory'
 import { Settings } from './screens/Settings'
 import { Diagnostics } from './screens/Diagnostics'
 import { Gate } from './auth/Gate'
+import { useSession } from './auth/session'
 import { Join } from './auth/Join'
 import { PullToRefresh } from './PullToRefresh'
 import { SyncStatus } from './SyncStatus'
@@ -20,8 +21,8 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 
 function Shell() {
   const p = useHash()
-  const { d } = useApp()
   const { engine, householdId } = useSync()
+  const session = useSession()
   let screen
   if (p[0] === 'place' && p[2] === 'plan') screen = <Plan placeId={p[1]} />
   else if (p[0] === 'place' && p[2] === 'finish') screen = <Finish placeId={p[1]} />
@@ -36,7 +37,7 @@ function Shell() {
   return (
     <div className="app">
       <div className="demo-banner">Prototype screens: sample data only, nothing is saved. Your login is real.</div>
-      <SyncStatus householdName={d.name} />
+      <SyncStatus householdName={session.households.find((h) => h.id === householdId)?.name} />
       <PullToRefresh onRefresh={() => engine.syncNow(householdId)}><main>{screen}</main></PullToRefresh>
       <nav className="tabs" aria-label="Main">
         {[['lists', '', 'Lists'], ['inventory', 'inventory', 'Inventory'], ['recent', 'recent', 'Recently bought'], ['settings', 'settings', 'Settings']].map(([k, path, label]) => (
