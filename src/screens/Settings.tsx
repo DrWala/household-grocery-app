@@ -24,7 +24,7 @@ export function Settings() {
           <b>{p.name}</b>
           <label className="check-row">
             <input type="checkbox" checked={p.showAtHome} onChange={(e) => act({ t: 'editPlace', id: p.id, showAtHome: e.target.checked })} />
-            <span>Show an "At home" note box when planning<small className="muted block">A free-text note per item, such as "2 bags left". Handy before a big trip like India.</small></span>
+            <span>Show "At home quantity" when planning</span>
           </label>
           {p.shops.map((sh) => <div key={sh.id} className="muted">Shop: {sh.name}{sh.note && ` (${sh.note})`}</div>)}
           <div className="inline">
