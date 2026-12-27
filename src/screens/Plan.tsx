@@ -14,6 +14,7 @@ export function Plan({ placeId }: { placeId: string }) {
   return (
     <>
       <Top title={`Plan: ${place.name}`} sub="Tap an item to add it to this list" />
+      {place.showAtHome && <p className="notice">The "At home" boxes are just your own notes on what is left in the cupboard. Nothing is calculated from them.</p>}
       {groups.map((g) => (
         <section key={g.shopId ?? 'none'}>
           {place.shops.length > 0 && <Heading note={g.shopNote}>{g.shopName}</Heading>}
@@ -43,7 +44,7 @@ export function Plan({ placeId }: { placeId: string }) {
                         onChange={(x) => act({ t: 'editEntry', id: here.id, patch: { quantity: x.target.value } })} />
                     )}
                     {place.showAtHome && (
-                      <label className="at-home">At home
+                      <label className="at-home">At home (optional note, e.g. "2 bags left")
                         <input value={it.atHome} placeholder="e.g. 2 bags"
                           onChange={(x) => act({ t: 'editItem', id: it.id, patch: { atHome: x.target.value, atHomeUpdated: Date.now() } })} />
                         {it.atHomeUpdated && <small className="muted">updated {ago(it.atHomeUpdated)}</small>}

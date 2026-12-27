@@ -2,14 +2,20 @@ import { useState } from 'react'
 import { useApp, uid } from '../store'
 import { go } from '../router'
 import { Top } from '../ui'
-import { itemOf, placeOf } from '../helpers'
+import { fuzzyFilter, itemOf, placeOf } from '../helpers'
 
 export function Need({ placeId }: { placeId?: string }) {
   const { d } = useApp()
   const [q, setQ] = useState('')
   const [itemId, setItemId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
-  const matches = q.trim() ? d.items.filter((i) => i.name.toLowerCase().includes(q.trim().toLowerCase())) : []
+  const [scope, setScope] = useState<'place' | 'all'>(placeId ? 'place' : 'all')
+  const pool = scope === 'place' && placeId
+    ? d.items.filter((i) => d.sources.some((s) => s.itemId === i.id && s.placeId === placeId))
+    : d.items
+  const sorted = [...pool].sort((a, b) => a.name.localeCompare(b.name))
+  const matches = q.trim() ? fuzzyFilter(sorted, (i) => i.name, q) : scope === 'place' ? sorted : []
+  const onList = (id: string) => placeId && d.entries.some((e) => e.itemId === id && e.placeId === placeId && e.status === 'to_buy')
 
   if (creating) return <NewItem name={q} placeId={placeId} onDone={(id) => { setCreating(false); setItemId(id) }} onCancel={() => setCreating(false)} />
   if (itemId) return <Choose itemId={itemId} fixedPlace={placeId} onBack={() => setItemId(null)} />
@@ -18,10 +24,16 @@ export function Need({ placeId }: { placeId?: string }) {
     <>
       <Top title="I need something" sub={placeId ? `For ${placeOf(d, placeId).name}` : undefined} />
       <input className="search" autoFocus type="search" placeholder="Search, e.g. milk powder" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the inventory" />
+      {placeId && (
+        <div className="seg" role="group" aria-label="Where to search">
+          <button className={scope === 'place' ? 'on' : ''} onClick={() => setScope('place')}>Items at {placeOf(d, placeId).name}</button>
+          <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All items</button>
+        </div>
+      )}
       <div className="stack">
         {matches.map((i) => (
           <button key={i.id} className="card row-btn" onClick={() => setItemId(i.id)}>
-            <span className="grow"><b>{i.name}</b>
+            <span className="grow"><b>{i.name}</b>{onList(i.id) && <span className="warn"> · already on this list</span>}
               <span className="muted block">{d.sources.filter((s) => s.itemId === i.id).map((s) => placeOf(d, s.placeId).name).filter((v, k, a) => a.indexOf(v) === k).join(', ') || 'No places yet'}</span>
             </span>
           </button>
