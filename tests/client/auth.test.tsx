@@ -65,6 +65,15 @@ describe('CodeEntry', () => {
     expect(await screen.findByText(message)).toBeTruthy()
   })
 
+  it('does not blame the code when the server itself fails', async () => {
+    stubFetch(() => new Response('oops', { status: 500 }))
+    render(<CodeEntry onJoined={() => {}} />)
+    fireEvent.change(screen.getByLabelText(/code/i), { target: { value: 'ABCD-EFGH-JKM' } })
+    fireEvent.click(screen.getByRole('button', { name: /^join/i }))
+    expect(await screen.findByText(/something went wrong/i)).toBeTruthy()
+    expect(screen.queryByText(/check the code/i)).toBeNull()
+  })
+
   it('tells the person when the server cannot be reached', async () => {
     stubFetch(() => { throw new TypeError('offline') })
     render(<CodeEntry onJoined={() => {}} />)

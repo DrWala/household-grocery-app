@@ -100,7 +100,8 @@ describe('GET /api/me', () => {
 
   it('is 401 for a tampered token', async () => {
     const { cookie } = await joinNewcomer()
-    expect((await call('/api/me', { headers: { cookie: cookie.slice(0, -2) + 'AA' } })).status).toBe(401)
+    const last = cookie.endsWith('A') ? 'B' : 'A' // always a different token
+    expect((await call('/api/me', { headers: { cookie: cookie.slice(0, -1) + last } })).status).toBe(401)
   })
 
   it('is 401 once the session is revoked', async () => {
@@ -130,6 +131,19 @@ describe('POST /api/logout', () => {
     expect(res.status).toBe(200)
     expect((await call('/api/me', { headers: { cookie } })).status).toBe(401)
     expect((await call('/api/me', { headers: { cookie: `session=${other}` } })).status).toBe(200)
+  })
+})
+
+describe('session renewal reaches the cookie', () => {
+  it('re-sends the cookie with a fresh one-year lifetime once an hour has passed, and not before', async () => {
+    const { cookie } = await joinNewcomer()
+    const soon = await call('/api/me', { headers: { cookie } })
+    expect(soon.headers.get('set-cookie')).toBeNull()
+    await setClockOffset(env.DB, 2 * 60 * 60 * 1000)
+    const later = await call('/api/me', { headers: { cookie } })
+    const sc = later.headers.get('set-cookie')!
+    expect(sc).toContain(cookie) // same token
+    for (const flag of ['Max-Age=31536000', 'Secure', 'HttpOnly', 'SameSite=Lax']) expect(sc).toContain(flag)
   })
 })
 

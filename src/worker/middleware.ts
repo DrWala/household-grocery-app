@@ -1,4 +1,4 @@
-import { getCookie } from 'hono/cookie'
+import { getCookie, setCookie } from 'hono/cookie'
 import type { CookieOptions } from 'hono/utils/cookie'
 import { createMiddleware } from 'hono/factory'
 import { serverNow } from '../server/clock'
@@ -38,6 +38,8 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   if (!who) return c.json({ error: 'unauthenticated' }, 401)
   c.set('userId', who.userId)
   c.set('sessionId', who.sessionId)
+  // The database lifetime was just extended; extend the browser's copy of the cookie to match.
+  if (who.renewed && token) setCookie(c, SESSION_COOKIE, token, buildCookieOptions(c.env))
   await next()
 })
 

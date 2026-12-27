@@ -30,7 +30,8 @@ CREATE TABLE invites (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL,
   used_at INTEGER,
-  cancelled_at INTEGER
+  cancelled_at INTEGER,
+  redeem_id TEXT -- random id of the request that used the code; ties memberships and session to that one request
 );
 CREATE INDEX invites_user ON invites(user_id);
 

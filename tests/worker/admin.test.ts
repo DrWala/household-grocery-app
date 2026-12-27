@@ -98,6 +98,16 @@ describe('households and people', () => {
   })
 })
 
+describe('admin errors', () => {
+  it('shows a readable page, not a crash, when a code cannot be issued', async () => {
+    await seedAccounts(env.DB)
+    await env.DB.prepare('INSERT INTO users (id, name, created_at) VALUES (?, ?, ?)').bind('u-empty', 'Empty', T0).run()
+    const res = await post('/people/u-empty/new-phone', {})
+    expect(res.status).toBe(400)
+    expect(await res.text()).toMatch(/no household/i)
+  })
+})
+
 describe('invites, devices and the test clock', () => {
   it('lists invite status and cancels an unused one', async () => {
     await seedAccounts(env.DB)

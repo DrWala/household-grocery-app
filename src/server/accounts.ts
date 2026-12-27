@@ -35,7 +35,15 @@ export async function addToHousehold(db: D1Database, userId: string, householdId
 }
 
 export async function removeFromHousehold(db: D1Database, userId: string, householdId: string, now: number): Promise<void> {
-  await db.prepare('DELETE FROM memberships WHERE household_id = ? AND user_id = ?').bind(householdId, userId).run()
+  await db.batch([
+    db.prepare('DELETE FROM memberships WHERE household_id = ? AND user_id = ?').bind(householdId, userId),
+    // A code issued earlier must not be able to put them back.
+    db.prepare(
+      `UPDATE invites SET cancelled_at = ?
+       WHERE user_id = ? AND used_at IS NULL AND cancelled_at IS NULL
+         AND EXISTS (SELECT 1 FROM json_each(invites.household_ids) WHERE value = ?)`,
+    ).bind(now, userId, householdId),
+  ])
   const left = await db.prepare('SELECT COUNT(*) AS n FROM memberships WHERE user_id = ?').bind(userId).first<{ n: number }>()
   if (left!.n === 0) await revokeSessions(db, userId, now)
 }
@@ -49,13 +57,25 @@ export async function removePerson(db: D1Database, userId: string, now: number):
   ])
 }
 
-/** A fresh code for an existing person who has a new phone. It carries all their current households. */
+/**
+ * A fresh code for a person who lost theirs or has a new phone. It carries their current households, or, for someone
+ * who has not joined yet, the households of their pending invite. Earlier unused codes are cancelled, so only one is live.
+ */
 export async function issueNewPhoneCode(db: D1Database, userId: string, now: number) {
   const user = await db.prepare('SELECT removed_at FROM users WHERE id = ?').bind(userId).first<{ removed_at: number | null }>()
   if (!user || user.removed_at !== null) throw new Error('Unknown or removed person')
   const { results } = await db.prepare('SELECT household_id FROM memberships WHERE user_id = ?').bind(userId).all<{ household_id: string }>()
-  if (results.length === 0) throw new Error('This person belongs to no household')
-  return createInvite(db, { userId, householdIds: results.map((r) => r.household_id), now })
+  let householdIds = results.map((r) => r.household_id)
+  if (householdIds.length === 0) {
+    const pending = await db.prepare(
+      `SELECT household_ids FROM invites WHERE user_id = ? AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > ?
+       ORDER BY created_at DESC LIMIT 1`,
+    ).bind(userId, now).first<{ household_ids: string }>()
+    if (!pending) throw new Error('This person belongs to no household and has no pending invite. Create them again with a household.')
+    householdIds = JSON.parse(pending.household_ids) as string[]
+  }
+  await db.prepare('UPDATE invites SET cancelled_at = ? WHERE user_id = ? AND used_at IS NULL AND cancelled_at IS NULL').bind(now, userId).run()
+  return createInvite(db, { userId, householdIds, now })
 }
 
 export const signOutEverywhere = revokeSessions

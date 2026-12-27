@@ -94,8 +94,12 @@ ${others.length ? `<form class="inline" method="post" action="/people/${esc(p.id
   app.post('/people/:id/new-phone', async (c) => {
     const id = c.req.param('id')
     const name = (await db.prepare('SELECT name FROM users WHERE id = ?').bind(id).first<{ name: string }>())?.name ?? 'Unknown'
-    const inv = await issueNewPhoneCode(db, id, await serverNow(db))
-    return c.html(inviteView('New phone code', name, inv.code, inv.expiresAt))
+    try {
+      const inv = await issueNewPhoneCode(db, id, await serverNow(db))
+      return c.html(inviteView('New phone code', name, inv.code, inv.expiresAt))
+    } catch (e) {
+      return c.html(page('Cannot issue a code', `<p>${esc(e instanceof Error ? e.message : 'Something went wrong.')}</p><p><a href="/people">Back to people</a></p>`), 400)
+    }
   })
 
   // Invites

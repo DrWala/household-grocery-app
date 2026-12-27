@@ -1,6 +1,6 @@
 export type Household = { id: string; name: string }
 export type Me = { user: { id: string; name: string }; households: Household[] }
-export type JoinFailure = 'invalid' | 'used' | 'expired' | 'cancelled' | 'rate_limited' | 'offline'
+export type JoinFailure = 'invalid' | 'used' | 'expired' | 'cancelled' | 'rate_limited' | 'offline' | 'server_error'
 
 const headers = { 'content-type': 'application/json', 'x-build': String(__BUILD_NUMBER__) }
 
@@ -20,6 +20,7 @@ export async function joinWithCode(code: string): Promise<{ ok: true; me: Me } |
     return { ok: false, reason: 'offline' }
   }
   if (res.ok) return { ok: true, me: (await res.json()) as Me }
+  if (res.status >= 500) return { ok: false, reason: 'server_error' }
   const body = (await res.json().catch(() => ({}))) as { error?: string }
   const known: JoinFailure[] = ['invalid', 'used', 'expired', 'cancelled', 'rate_limited']
   return { ok: false, reason: known.find((k) => k === body.error) ?? 'invalid' }

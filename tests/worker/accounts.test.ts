@@ -33,7 +33,7 @@ describe('createPerson', () => {
     const { userId, invite } = await createPerson(db(), { name: 'Robin', householdIds: ['h-home', 'h-flat'], now: T0 })
     expect(await memberOf(userId)).toEqual([])
     expect((await db().prepare('SELECT name FROM users WHERE id = ?').bind(userId).first<{ name: string }>())!.name).toBe('Robin')
-    const r = await redeemInvite(db(), { code: invite.code, ipKey: 'k', now: T0 + 1 })
+    const r = await redeemInvite(db(), { code: invite.code, ipKey: 'k', now: T0 + 1, deviceLabel: 'x', build: 1 })
     expect(r.ok).toBe(true)
     expect(await memberOf(userId)).toEqual(['h-flat', 'h-home'])
   })
@@ -70,6 +70,50 @@ describe('memberships', () => {
   })
 })
 
+describe('codes that are still unused when someone is removed from a household', () => {
+  it('cannot put them back into that household', async () => {
+    await seedAccounts(db())
+    const { code } = await issueNewPhoneCode(db(), 'u-sam', T0) // carries h-home and h-flat
+    await removeFromHousehold(db(), 'u-sam', 'h-flat', T0 + 1)
+    const r = await redeemInvite(db(), { code, ipKey: 'k', now: T0 + 2, deviceLabel: 'x', build: 1 })
+    expect(r).toEqual({ ok: false, reason: 'cancelled' })
+    expect(await memberOf('u-sam')).toEqual(['h-home'])
+  })
+
+  it('leaves codes for other households alone', async () => {
+    await seedAccounts(db())
+    const { invite } = await createPerson(db(), { name: 'Robin', householdIds: ['h-home'], now: T0 })
+    await removeFromHousehold(db(), 'u-sam', 'h-flat', T0 + 1)
+    expect((await redeemInvite(db(), { code: invite.code, ipKey: 'k', now: T0 + 2, deviceLabel: 'x', build: 1 })).ok).toBe(true)
+  })
+})
+
+describe('a lost first code', () => {
+  it('gets a fresh code for the same households and cancels the old one', async () => {
+    await seedAccounts(db())
+    const { userId, invite } = await createPerson(db(), { name: 'Robin', householdIds: ['h-home', 'h-flat'], now: T0 })
+    const fresh = await issueNewPhoneCode(db(), userId, T0 + 1)
+    expect(await redeemInvite(db(), { code: invite.code, ipKey: 'k', now: T0 + 2, deviceLabel: 'x', build: 1 })).toEqual({ ok: false, reason: 'cancelled' })
+    const r = await redeemInvite(db(), { code: fresh.code, ipKey: 'k', now: T0 + 3, deviceLabel: 'x', build: 1 })
+    expect(r.ok).toBe(true)
+    expect(await memberOf(userId)).toEqual(['h-flat', 'h-home'])
+  })
+
+  it('leaves only one live code per person when several are issued', async () => {
+    await seedAccounts(db())
+    const a = await issueNewPhoneCode(db(), 'u-sam', T0)
+    const b = await issueNewPhoneCode(db(), 'u-sam', T0 + 1)
+    expect((await redeemInvite(db(), { code: a.code, ipKey: 'k', now: T0 + 2, deviceLabel: 'x', build: 1 })).ok).toBe(false)
+    expect((await redeemInvite(db(), { code: b.code, ipKey: 'k', now: T0 + 2, deviceLabel: 'x', build: 1 })).ok).toBe(true)
+  })
+
+  it('says why when a person has no household and no pending code', async () => {
+    await seedAccounts(db())
+    await env.DB.prepare('INSERT INTO users (id, name, created_at) VALUES (?, ?, ?)').bind('u-empty', 'Empty', T0).run()
+    await expect(issueNewPhoneCode(db(), 'u-empty', T0)).rejects.toThrow(/no household/i)
+  })
+})
+
 describe('removePerson', () => {
   it('signs out, clears memberships and kills unused codes', async () => {
     await seedAccounts(db())
@@ -78,7 +122,7 @@ describe('removePerson', () => {
     await removePerson(db(), 'u-mum', T0 + 1)
     expect((await me(cookie)).status).toBe(401)
     expect(await memberOf('u-mum')).toEqual([])
-    expect((await redeemInvite(db(), { code, ipKey: 'k', now: T0 + 2 })).ok).toBe(false)
+    expect((await redeemInvite(db(), { code, ipKey: 'k', now: T0 + 2, deviceLabel: 'x', build: 1 })).ok).toBe(false)
   })
 })
 
