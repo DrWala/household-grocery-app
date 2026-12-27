@@ -28,6 +28,39 @@ describe('accounts migration', () => {
   })
 })
 
+describe('synced tables migration', () => {
+  const SYNCED: Record<string, string[]> = {
+    places: ['name', 'position', 'show_at_home', 'hidden_at'],
+    shops: ['place_id', 'name', 'note', 'position', 'hidden_at'],
+    categories: ['name'],
+    items: ['name', 'category_id', 'note', 'at_home', 'at_home_updated_at', 'hidden_at'],
+    sources: ['item_id', 'place_id', 'shop_id', 'position'],
+  }
+  const COMMON = ['id', 'household_id', 'rev', 'updated_at', 'updated_by', 'deleted_at', 'ft']
+
+  it.each(Object.entries(SYNCED))('%s has the common sync columns and its own fields', async (table, own) => {
+    const { results } = await env.DB.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>()
+    const cols = results.map((c) => c.name)
+    for (const c of [...COMMON, ...own]) expect(cols, `${table}.${c}`).toContain(c)
+  })
+
+  it.each(Object.keys(SYNCED))('%s is indexed on (household_id, rev)', async (table) => {
+    const { results: list } = await env.DB.prepare(`PRAGMA index_list(${table})`).all<{ name: string }>()
+    const found = await Promise.all(list.map(async (i) =>
+      (await env.DB.prepare(`PRAGMA index_info(${i.name})`).all<{ name: string }>()).results.map((c) => c.name).join(',')))
+    expect(found).toContain('household_id,rev')
+  })
+
+  it('stops the same item being linked to the same place and shop twice', async () => {
+    await seedAccounts(env.DB)
+    const ins = () => env.DB.prepare(
+      "INSERT INTO sources (id, household_id, item_id, place_id, shop_id, position, rev, updated_at, updated_by) VALUES (?, 'h-home', 'i1', 'p1', '', 'a', 1, 0, 'u-sam')",
+    )
+    await ins().bind('x').run()
+    await expect(ins().bind('y').run()).rejects.toThrow(/UNIQUE/)
+  })
+})
+
 describe('seedAccounts', () => {
   it('creates two households with invented people and the right memberships', async () => {
     await seedAccounts(env.DB)
