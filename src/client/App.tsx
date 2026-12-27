@@ -11,10 +11,14 @@ import { Settings } from './screens/Settings'
 import { Diagnostics } from './screens/Diagnostics'
 import { Gate } from './auth/Gate'
 import { Join } from './auth/Join'
+import { PullToRefresh } from './PullToRefresh'
+import { SyncStatus } from './SyncStatus'
+import { SyncProvider, useSync } from './sync/SyncProvider'
 
 function Shell() {
   const p = useHash()
   const { d } = useApp()
+  const { engine, householdId } = useSync()
   let screen
   if (p[0] === 'place' && p[2] === 'plan') screen = <Plan placeId={p[1]} />
   else if (p[0] === 'place' && p[2] === 'finish') screen = <Finish placeId={p[1]} />
@@ -29,8 +33,8 @@ function Shell() {
   return (
     <div className="app">
       <div className="demo-banner">Prototype screens: sample data only, nothing is saved. Your login is real.</div>
-      <div className="status"><span className="dot" /> Synced (demo) · {d.name}</div>
-      <main>{screen}</main>
+      <SyncStatus householdName={d.name} />
+      <PullToRefresh onRefresh={() => engine.syncNow(householdId)}><main>{screen}</main></PullToRefresh>
       <nav className="tabs" aria-label="Main">
         {[['lists', '', 'Lists'], ['inventory', 'inventory', 'Inventory'], ['recent', 'recent', 'Recently bought'], ['settings', 'settings', 'Settings']].map(([k, path, label]) => (
           <button key={k} className={tab === k || (k === 'lists' && tab === 'lists') ? 'on' : ''} onClick={() => go(path)}>{label}</button>
@@ -43,5 +47,5 @@ function Shell() {
 export default function App() {
   // The invite QR opens /join#CODE; that page never talks to the server.
   if (location.pathname === '/join') return <Join code={decodeURIComponent(location.hash.slice(1))} />
-  return <Gate><AppProvider><Shell /></AppProvider></Gate>
+  return <Gate><SyncProvider><AppProvider><Shell /></AppProvider></SyncProvider></Gate>
 }
