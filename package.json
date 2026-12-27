@@ -15,7 +15,8 @@
     "db:reset": "tsx scripts/reset-db.ts",
     "db:seed": "tsx scripts/seed.ts",
     "admin": "tsx admin/main.ts",
-    "icons": "tsx scripts/make-icons.ts"
+    "icons": "tsx scripts/make-icons.ts",
+    "deploy": "tsx scripts/deploy.ts"
   },
   "dependencies": {
     "hono": "^5.0.6",

@@ -15,6 +15,11 @@
 
 ## Tooling
 - Node 22 (see `.nvmrc`); the system default Node is too old for current Vite.
+- Installing packages: npm 10 crashes on some Vitest installs. Use `npx npm@11 i ...` if `npm i` fails with an `edgesOut` error.
+- `@cloudflare/vite-plugin` is pinned to 1.x (2.x dropped `wrangler.jsonc`); Worker tests use `@cloudflare/vitest-plugin`.
+- Commands are listed in `README.md`: `dev`, `db:reset`, `db:seed`, `admin`, `phone`, `test`, `test:e2e`, `deploy`. `deploy` runs every check and then asks for confirmation; never run it or any `:live` command without the owner's approval.
+- Browser tests use their own database in `.wrangler/e2e` (`LOCAL_STATE_DIR`), never your development data.
+- Code layout: `src/client` (app), `src/worker` (API), `src/server` (logic shared by the Worker and the admin tool), `src/shared` (client and server), `admin/` (local-only tool; the Worker must never import it, and a test checks the built bundle).
 
 ## Git and public repository rules (spec 4.4)
 - The GitHub repository is **public**. Never commit secrets or personal data: not in code, tests, sample data, screenshots, commit messages or this file. Use invented people, shops and items.
