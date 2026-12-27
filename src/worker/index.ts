@@ -1,11 +1,14 @@
 import { Hono } from 'hono'
-import { serverNow } from '../server/clock'
-import type { Env } from '../server/env'
+import { type AppEnv, checkOrigin, withNow } from './middleware'
+import { join } from './routes/join'
+import { me } from './routes/me'
 
-const app = new Hono<{ Bindings: Env }>()
+const app = new Hono<AppEnv>()
 
+app.use('/api/*', withNow, checkOrigin)
 app.get('/api/health', (c) => c.json({ ok: true }))
-
-app.get('/api/time', async (c) => c.json({ now: await serverNow(c.env.DB) }))
+app.get('/api/time', (c) => c.json({ now: c.var.now }))
+app.route('/', join)
+app.route('/', me)
 
 export default app
