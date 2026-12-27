@@ -2,6 +2,7 @@ import { now as clockNow } from '../../shared/clock'
 import { applyOp } from '../../shared/sync/merge'
 import type { Op } from '../../shared/sync/types'
 import type { GroceryDb } from './db'
+import { emitLocalChange } from './changes'
 import { enqueue } from './outbox'
 
 const SYNCED = ['places', 'shops', 'categories', 'items', 'sources'] as const
@@ -19,6 +20,7 @@ export async function mutate(db: GroceryDb, householdId: string, userId: string,
     }
     await enqueue(db, householdId, ops)
   })
+  emitLocalChange(householdId)
 }
 
 /** Forget one household completely: its rows, its waiting changes and its sync position. */
