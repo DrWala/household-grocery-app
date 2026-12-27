@@ -55,7 +55,7 @@ test('an invited person joins from a second browser profile and stays logged in'
   ctx = await profile(dir)
   const again = await ctx.newPage()
   await again.goto('/')
-  await expect(again.getByRole('button', { name: /i need something/i })).toBeVisible()
+  await expect(again.getByRole('heading', { name: /shopping lists/i })).toBeVisible()
   await expect(again.getByLabel(/your code/i)).toHaveCount(0)
   await ctx.close()
 })

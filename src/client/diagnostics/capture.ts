@@ -1,9 +1,9 @@
 import type { GroceryDb } from '../db/db'
 import { logEvent } from './events'
 
-function describe(reason: unknown): { name: string; message: string } {
-  if (reason instanceof Error) return { name: reason.name, message: reason.message }
-  return { name: 'NonError', message: typeof reason === 'string' ? reason : '' }
+/** Only the kind of error is kept. Messages can contain whatever the code interpolated, so they are never sent. */
+function describe(reason: unknown): { name: string } {
+  return { name: reason instanceof Error ? reason.name : 'NonError' }
 }
 
 /** Records errors nobody caught, so a problem on a phone can be found later. Returns a function that switches it off. */

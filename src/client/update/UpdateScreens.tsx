@@ -24,7 +24,8 @@ export function UpdateGate({ updater, status, onRetry, children }: { updater: Up
   const required = status.state === 'update_required' && status.waiting === 0
   const attempted = sessionStorage.getItem(ATTEMPT_KEY) === '1'
 
-  useEffect(() => { if (status.state === 'synced') sessionStorage.removeItem(ATTEMPT_KEY) }, [status.state])
+  // A freshly loaded page starts out looking "synced"; only a sync that really happened counts.
+  useEffect(() => { if (status.state === 'synced' && status.lastSync !== null) sessionStorage.removeItem(ATTEMPT_KEY) }, [status.state, status.lastSync])
 
   if (!required) return <>{children}<UpdateBanner updater={updater} /></>
 

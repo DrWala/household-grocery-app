@@ -112,9 +112,15 @@ describe('required update', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
-  it('forgets the attempt once the app is up to date again', () => {
+  it('forgets the attempt once a sync has really worked again', () => {
     sessionStorage.setItem('updateAttempted', '1')
-    setup(status({ state: 'synced' }))
+    setup(status({ state: 'synced', lastSync: 1_800_000_000_000 }))
     expect(sessionStorage.getItem('updateAttempted')).toBeNull()
+  })
+
+  it('keeps the attempt while the app has not synced yet, since a fresh page starts out looking synced', () => {
+    sessionStorage.setItem('updateAttempted', '1')
+    setup(status({ state: 'synced', lastSync: null }))
+    expect(sessionStorage.getItem('updateAttempted')).toBe('1')
   })
 })
