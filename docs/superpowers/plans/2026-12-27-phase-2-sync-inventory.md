@@ -223,7 +223,7 @@ Behaviour:
 
 1. **Lists tab.** The shopping screens stay as the Phase 0 prototype (moved under `#/proto`) until Phase 3. The Lists tab shows real places only. OK?
 2. **Per-field edit times (`ft`) now.** Phase 4 needs them for "same field: latest wins, different fields: both kept". Adding the column now avoids a data migration later. OK?
-3. **No polling.** Changes from other people arrive on open, on returning to the app, on reconnecting, after your own changes, and when you pull down to refresh. (Resolved: owner chose pull-to-refresh instead of the 5-second poll. Revisit in Phase 3 if two phones in one shop need to see ticks sooner.)
+3. **No polling.** Changes from other people arrive on open, on returning to the app, on reconnecting, after your own changes, and when you pull down to refresh. (Resolved: owner chose pull-to-refresh instead of the 5-second poll. Revisit in Phase 3 if two phones in one shop need to see ticks sooner. If polling is added it must be gentle for battery life: a long interval, only while a list is on screen, paused when the app is hidden, backing off when nothing changes.)
 4. **Real-iPhone check.** The spec's Phase 2 "done when" includes an installed app on a real iPhone in airplane mode. You have deferred phone checks, so it stays as a pending manual item for Phase 6.
 5. **Forced-update test.** With one build, the test simulates an old build by raising the minimum above the app's build number. A true two-build test is manual in Phase 6.
 6. **Spec edits** listed in Task 0, made before code.
