@@ -1,3 +1,5 @@
+import { ADMIN_TOOL_MARKER } from './marker'
+
 export const esc = (s: unknown): string =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
@@ -9,7 +11,7 @@ export function layout(title: string, body: string, showClock: boolean): string 
   const nav = NAV.filter(([href]) => showClock || href !== '/clock')
     .map(([href, label]) => `<a href="${href}">${label}</a>`).join(' · ')
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex"><title>${esc(title)} · Admin</title>
+<meta name="robots" content="noindex"><!-- ${ADMIN_TOOL_MARKER} --><title>${esc(title)} · Admin</title>
 <style>
 body{font:16px/1.5 system-ui,sans-serif;max-width:900px;margin:0 auto;padding:0 16px 48px;color:#1d1d1b}
 .banner{background:#1f6f54;color:#fff;padding:8px 16px;margin:0 -16px 16px;font-weight:700;letter-spacing:.05em}
