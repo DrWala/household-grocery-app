@@ -8,19 +8,36 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "phone": "vite build && vite preview --host --port 4173"
+    "phone": "vite build && vite preview --host --port 4173",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
+    "hono": "^5.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.4",
+    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "@hono/node-server": "^2.2.0",
+    "@playwright/test": "^1.66.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^29.1.1",
     "oxlint": "^1.98.0",
+    "qrcode": "^1.5.4",
+    "tsx": "^4.23.16",
     "typescript": "~7.1.2",
-    "vite": "^8.4.5"
+    "vite": "^8.4.5",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
   }
 }
