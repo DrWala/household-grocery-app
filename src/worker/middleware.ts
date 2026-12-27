@@ -40,3 +40,15 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   c.set('sessionId', who.sessionId)
   await next()
 })
+
+/**
+ * Every household route uses this. Unknown and forbidden households answer identically,
+ * so nobody can probe which households exist.
+ */
+export const requireMember = createMiddleware<AppEnv>(async (c, next) => {
+  const hid = c.req.param('hid') ?? ''
+  const row = await c.env.DB.prepare('SELECT 1 AS ok FROM memberships WHERE household_id = ? AND user_id = ?')
+    .bind(hid, c.var.userId).first()
+  if (!row) return c.json({ error: 'forbidden' }, 403)
+  await next()
+})
