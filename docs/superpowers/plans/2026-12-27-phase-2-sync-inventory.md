@@ -19,8 +19,8 @@
 - Synced tables carry `household_id, rev, updated_at, updated_by, deleted_at` and are indexed on `(household_id, rev)`; every sync query must use an index.
 - Operations carry a format version (`v: 1`). The server keeps converting older formats. Operations from old builds are always accepted.
 - Applying operations and raising the household `rev` happen in one D1 batch. Retrying an operation is safe.
-- Free plan: 10 ms CPU per request, assume 50 D1 queries per invocation, so a sync request carries at most 25 operations and the client loops for more. A poll with nothing to say costs one indexed read.
-- Sync on open, on returning to the foreground, on reconnecting, and after a change. Poll every 5 seconds while the app is visible; stop when hidden. Never promise syncing while the app is closed.
+- Free plan: 10 ms CPU per request, assume 50 D1 queries per invocation, so a sync request carries at most 25 operations and the client loops for more. A sync with nothing to send or fetch costs one indexed read.
+- Sync on open, on returning to the foreground, on reconnecting, and after a change, and when the person pulls down to refresh (or taps Sync now). There is no timed polling (owner decision). Never promise syncing while the app is closed.
 - Never log item names, notes, codes, tokens or cookies. Logging never blocks or fails a sync.
 - Server keeps 30 days of logs and limits what each device can send per day.
 - A rejected operation leaves the outbox, is explained in plain words, and never blocks later operations.
@@ -59,7 +59,7 @@ tests/{worker,client,admin,e2e}/
 
 **Files:** `SPEC.md` (local), `package.json`.
 
-- [ ] **Step 1:** Update `SPEC.md` before any code: add `ft` (per-field edit times) to synced tables; define the sync request and response (Task 2 types); poll "while the app is visible" until list screens exist; operations per request capped at 25; Phase 2 keeps the shopping screens as a prototype.
+- [ ] **Step 1:** Update `SPEC.md` before any code: add `ft` (per-field edit times) to synced tables; define the sync request and response (Task 2 types); replace the 5-second poll with pull-to-refresh (section 6.1 item 6); operations per request capped at 25; Phase 2 keeps the shopping screens as a prototype.
 - [ ] **Step 2:** `npx npm@11 i dexie dexie-react-hooks` and `-D fake-indexeddb`. Commit.
 
 ### Task 1: Synced tables migration
@@ -113,7 +113,7 @@ Behaviour: skip operations already in `applied_operations` (report them as appli
 
 **Produces:** `changesSince(db, householdId, since: number): Promise<Partial<Record<SyncedTable, Row[]>>>` (every table, `rev > since`, ordered by `rev`, includes soft-deleted rows so clients learn of deletions); `POST /api/sync` (auth, membership, Origin) that: records the session's build number if it changed; applies operations; returns rows changed since `since`; returns everything (`full: true`) when the client's `syncVersion` differs or its `since` is ahead of the server's `rev`; returns `minimumBuild` from `app_config`. If the client's `build` is below `minimumBuild`, operations are still applied but `rows` is empty and `blocked: true`. A request with no operations and `since == rev` costs one household read.
 
-- [ ] **Step 1:** Failing tests: two people (A, B) in one household: A's op appears in B's next pull and not before; B in another household gets 403; unknown `syncVersion` returns `full: true` with every row; `since` ahead of `rev` returns `full: true`; a build below the minimum still applies operations but returns no rows and `blocked: true`; more than `MAX_OPS_PER_SYNC` operations returns 413 with nothing applied; a quiet poll returns `rows: {}`.
+- [ ] **Step 1:** Failing tests: two people (A, B) in one household: A's op appears in B's next pull and not before; B in another household gets 403; unknown `syncVersion` returns `full: true` with every row; `since` ahead of `rev` returns `full: true`; a build below the minimum still applies operations but returns no rows and `blocked: true`; more than `MAX_OPS_PER_SYNC` operations returns 413 with nothing applied; a quiet sync returns `rows: {}`.
 - [ ] **Step 2:** Implement. Commit.
 
 ### Task 6: Logs on the server
@@ -146,19 +146,19 @@ Behaviour:
 - Network error: state `offline`, ops stay; auto retries back off 2s, 4s, … up to 60s; manual "Sync now" ignores backoff.
 - 401 on `/api/sync`: `wipeAll()`, state `signed_out`. 403 for a household: `wipeHousehold`, state stays usable for other households.
 - `blocked: true`: state `update_required` (see Task 10).
-- Triggers: on start, `visibilitychange` to visible, `online`, after `mutate` (300 ms debounce), every 5 s while visible; nothing while hidden.
+- Triggers: on start, `visibilitychange` to visible, `online`, after `mutate` (300 ms debounce), and an explicit `syncNow` from pull-to-refresh or the Sync now button. No timers.
 - Only one sync in flight per household.
 
-- [ ] **Step 1:** Failing tests: queued ops sent in order and cleared when applied; a rejected op is removed and surfaced, later ops still sent; offline error keeps ops and reports `waiting`; two `syncNow` calls at once make one request; waiting ops are re-applied over pulled rows (rebase); `full` replaces rows but keeps the outbox; 401 wipes all local data; 403 wipes only that household; no timers fire while `document.hidden`; 30 queued ops go out as 25 then 5.
+- [ ] **Step 1:** Failing tests: queued ops sent in order and cleared when applied; a rejected op is removed and surfaced, later ops still sent; offline error keeps ops and reports `waiting`; two `syncNow` calls at once make one request; waiting ops are re-applied over pulled rows (rebase); `full` replaces rows but keeps the outbox; 401 wipes all local data; 403 wipes only that household; no timers are ever scheduled (fake timers advance a minute with no request); 30 queued ops go out as 25 then 5.
 - [ ] **Step 2:** Implement. Commit.
 
 ### Task 9: Offline-capable login gate and status bar
 
 **Files:** modify `src/client/auth/Gate.tsx`, `session.tsx`, `App.tsx`; create `src/client/SyncStatus.tsx`; test `tests/client/gate-offline.test.tsx`.
 
-**Produces:** after a successful `/api/me` the person and household list are cached in `meta`. When the server cannot be reached and a cached login exists, the app opens normally ("Everything works offline except entering an invite code"). `SyncStatus` shows "Synced", "Syncing…", "Offline, 3 changes waiting" or "Problem: tap for details" (links to Diagnostics). Sign out calls the server, then `wipeAll()`.
+**Produces:** a `PullToRefresh` wrapper around the main screen: dragging down from the top past 70 px (touch) calls `syncNow` for the active household and shows "Refreshing…", then "Updated just now"; desktop gets a visible Refresh button in the status bar. (An installed iPhone app has no browser pull-to-refresh, so this is our own.) After a successful `/api/me` the person and household list are cached in `meta`. When the server cannot be reached and a cached login exists, the app opens normally ("Everything works offline except entering an invite code"). `SyncStatus` shows "Synced", "Syncing…", "Offline, 3 changes waiting" or "Problem: tap for details" (links to Diagnostics). Sign out calls the server, then `wipeAll()`.
 
-- [ ] **Step 1:** Failing tests: unreachable server with cached login opens the app; unreachable with no cache shows the retry screen; status text for each state including singular and plural "change"/"changes"; sign out wipes local data.
+- [ ] **Step 1:** Failing tests: pulling down past the threshold from the top calls `syncNow` once, a short pull or a pull when not at the top does not; unreachable server with cached login opens the app; unreachable with no cache shows the retry screen; status text for each state including singular and plural "change"/"changes"; sign out wipes local data.
 - [ ] **Step 2:** Implement. Commit.
 
 ### Task 10: App updates
@@ -223,7 +223,7 @@ Behaviour:
 
 1. **Lists tab.** The shopping screens stay as the Phase 0 prototype (moved under `#/proto`) until Phase 3. The Lists tab shows real places only. OK?
 2. **Per-field edit times (`ft`) now.** Phase 4 needs them for "same field: latest wins, different fields: both kept". Adding the column now avoids a data migration later. OK?
-3. **Polling while "a list is visible".** No list screens exist yet, so Phase 2 polls while the app is visible. Phase 3 narrows it to list screens.
+3. **No polling.** Changes from other people arrive on open, on returning to the app, on reconnecting, after your own changes, and when you pull down to refresh. (Resolved: owner chose pull-to-refresh instead of the 5-second poll. Revisit in Phase 3 if two phones in one shop need to see ticks sooner.)
 4. **Real-iPhone check.** The spec's Phase 2 "done when" includes an installed app on a real iPhone in airplane mode. You have deferred phone checks, so it stays as a pending manual item for Phase 6.
 5. **Forced-update test.** With one build, the test simulates an old build by raising the minimum above the app's build number. A true two-build test is manual in Phase 6.
 6. **Spec edits** listed in Task 0, made before code.
