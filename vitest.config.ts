@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { cloudflareTest, readD1Migrations } from '@cloudflare/vitest-plugin'
+import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig(async () => {
@@ -22,8 +23,9 @@ export default defineConfig(async () => {
           },
         },
         {
-          define: { __DEV_TOOLS__: 'true' },
-          test: { name: 'client', include: ['tests/client/**/*.test.{ts,tsx}'], environment: 'jsdom' },
+          plugins: [react()],
+          define: { __DEV_TOOLS__: 'true', __BUILD_NUMBER__: '0' },
+          test: { name: 'client', include: ['tests/client/**/*.test.{ts,tsx}'], environment: 'jsdom', setupFiles: ['tests/client/setup.ts'] },
         },
         {
           define: { __DEV_TOOLS__: 'true' },

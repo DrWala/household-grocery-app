@@ -1,6 +1,6 @@
-// 31 symbols: A-Z without I, L, O, plus 2-9. Eleven symbols give about 54 bits.
-const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-const CODE_LENGTH = 11
+import { ALPHABET, CODE_LENGTH, normalizeCode } from '../shared/code'
+
+export { normalizeCode }
 const LIMIT = 256 - (256 % ALPHABET.length) // bytes at or above this are rejected so every symbol is equally likely
 
 /** A random invite code such as `K7QM-X2PA-R9T`. */
@@ -12,14 +12,6 @@ export function generateInviteCode(): string {
     }
   }
   return `${out.slice(0, 4)}-${out.slice(4, 8)}-${out.slice(8)}`
-}
-
-/** Upper-cases and strips spaces and hyphens. Returns null if the result cannot be a valid code. */
-export function normalizeCode(input: string): string | null {
-  const s = input.toUpperCase().replace(/[\s-]/g, '')
-  if (s.length !== CODE_LENGTH) return null
-  for (const ch of s) if (!ALPHABET.includes(ch)) return null
-  return s
 }
 
 /** 256 random bits as base64url. */

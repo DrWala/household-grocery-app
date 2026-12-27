@@ -67,3 +67,7 @@ label { display: block; font-weight: 600; margin: 12px 0 0; font-size: 16px; } l
 .sheet { background: var(--bg); width: 100%; max-width: 560px; max-height: 90dvh; overflow: auto; border-radius: 20px 20px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
 .sheet > .btn { margin-top: 10px; } .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .diag div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 10px 0; } .diag dt { font-weight: 600; } .diag dd { margin: 0; color: var(--muted); text-align: right; }
+.join { max-width: 480px; margin: 0 auto; padding: 24px 16px 48px; }
+.join h2 { font-size: 20px; margin: 22px 0 4px; }
+.big-code { font: 700 34px/1.2 ui-monospace, Menlo, monospace; letter-spacing: .08em; background: var(--soft); padding: 14px 16px; border-radius: var(--r); text-align: center; user-select: all; }
+.error { color: var(--danger); font-weight: 600; }
