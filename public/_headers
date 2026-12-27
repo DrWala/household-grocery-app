@@ -1,0 +1,13 @@
+# The page shell and the service worker must never be held by the browser, so updates are seen at once.
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/join
+  Cache-Control: no-cache
+/sw.js
+  Cache-Control: no-cache
+/workbox-*.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache

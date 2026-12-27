@@ -1,22 +1,31 @@
 import { useState } from 'react'
 import { useApp } from '../store'
+import { useSession } from '../auth/session'
 import { go } from '../router'
 import { Top } from '../ui'
 
 export function Settings() {
   const { s, d, go: act } = useApp()
+  const session = useSession()
   const [place, setPlace] = useState('')
   const [cat, setCat] = useState('')
   const [shop, setShop] = useState<Record<string, string>>({})
   return (
     <>
       <Top title="Household settings" backLabel={null} />
+      <p className="muted">Signed in as {session.user.name}</p>
       <h3 className="shop-h">Household</h3>
       <div className="seg" role="group" aria-label="Switch household">
-        {Object.entries(s.hs).map(([id, h]) => (
-          <button key={id} className={s.hid === id ? 'on' : ''} onClick={() => { act({ t: 'household', hid: id }); go('') }}>{h.name}</button>
-        ))}
+        {session.households.map((h) => {
+          // Prototype screens still use sample data; match by name so switching feels real.
+          const sample = Object.entries(s.hs).find(([, v]) => v.name === h.name)?.[0]
+          return (
+            <button key={h.id} className={s.hs[s.hid].name === h.name ? 'on' : ''}
+              onClick={() => { if (sample) act({ t: 'household', hid: sample }); go('') }}>{h.name}</button>
+          )
+        })}
       </div>
+      <button className="btn" onClick={() => void session.signOut()}>Sign out</button>
 
       <h3 className="shop-h">Places and shops</h3>
       {d.places.map((p) => (

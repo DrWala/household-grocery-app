@@ -9,6 +9,8 @@ import { Recent } from './screens/Recent'
 import { Inventory } from './screens/Inventory'
 import { Settings } from './screens/Settings'
 import { Diagnostics } from './screens/Diagnostics'
+import { Gate } from './auth/Gate'
+import { Join } from './auth/Join'
 
 function Shell() {
   const p = useHash()
@@ -26,7 +28,7 @@ function Shell() {
   const tab = ['recent', 'inventory', 'settings'].includes(p[0]) ? p[0] : p[0] ? '' : 'lists'
   return (
     <div className="app">
-      <div className="demo-banner">Prototype: sample data only, nothing is saved. Reload to start over.</div>
+      <div className="demo-banner">Prototype screens: sample data only, nothing is saved. Your login is real.</div>
       <div className="status"><span className="dot" /> Synced (demo) · {d.name}</div>
       <main>{screen}</main>
       <nav className="tabs" aria-label="Main">
@@ -39,5 +41,7 @@ function Shell() {
 }
 
 export default function App() {
-  return <AppProvider><Shell /></AppProvider>
+  // The invite QR opens /join#CODE; that page never talks to the server.
+  if (location.pathname === '/join') return <Join code={decodeURIComponent(location.hash.slice(1))} />
+  return <Gate><AppProvider><Shell /></AppProvider></Gate>
 }
