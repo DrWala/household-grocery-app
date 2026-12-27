@@ -15,7 +15,8 @@ export default defineConfig(({ mode }) => ({
   define: { __DEV_TOOLS__: JSON.stringify(mode !== 'production'), __BUILD_NUMBER__: JSON.stringify(buildNumber) },
   plugins: [
     react(),
-    cloudflare(),
+    // Tests set LOCAL_STATE_DIR so they use their own throwaway database.
+    cloudflare({ persistState: process.env.LOCAL_STATE_DIR ? { path: process.env.LOCAL_STATE_DIR } : undefined }),
     VitePWA({
       // A new version installs in the background and takes over the next time the app is opened.
       registerType: 'prompt',
