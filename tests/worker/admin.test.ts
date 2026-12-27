@@ -157,3 +157,32 @@ describe('qr code', () => {
     expect(out?.data).not.toContain('127.0.0.1')
   })
 })
+
+describe('minimum version page', () => {
+  it('shows the current build and the minimum', async () => {
+    await env.DB.prepare('UPDATE app_config SET current_build = 40, minimum_build = 10').run()
+    const html = await (await get('/version')).text()
+    expect(html).toContain('Current version')
+    expect(html).toMatch(/Current version[^0-9]*40/)
+    expect(html).toMatch(/Minimum version[^0-9]*10/)
+  })
+
+  it('sets the minimum', async () => {
+    await env.DB.prepare('UPDATE app_config SET current_build = 40').run()
+    const res = await post('/version', { minimum: '25' })
+    expect(res.status).toBe(303)
+    expect((await env.DB.prepare('SELECT minimum_build AS m FROM app_config').first<{ m: number }>())!.m).toBe(25)
+  })
+
+  it('refuses a minimum above the current build with a readable message', async () => {
+    await env.DB.prepare('UPDATE app_config SET current_build = 40').run()
+    const res = await post('/version', { minimum: '41' })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toMatch(/higher than the current version/i)
+    expect((await env.DB.prepare('SELECT minimum_build AS m FROM app_config').first<{ m: number }>())!.m).toBe(0)
+  })
+
+  it('is linked from the menu', async () => {
+    expect(await (await get('/')).text()).toContain('href="/version"')
+  })
+})

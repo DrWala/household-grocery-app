@@ -14,6 +14,9 @@ import { Join } from './auth/Join'
 import { PullToRefresh } from './PullToRefresh'
 import { SyncStatus } from './SyncStatus'
 import { SyncProvider, useSync } from './sync/SyncProvider'
+import { UpdateGate } from './update/UpdateScreens'
+import { updater } from './update/instance'
+import { useSyncExternalStore, type ReactNode } from 'react'
 
 function Shell() {
   const p = useHash()
@@ -44,8 +47,14 @@ function Shell() {
   )
 }
 
+function WithUpdates({ children }: { children: ReactNode }) {
+  const { engine, householdId } = useSync()
+  const status = useSyncExternalStore(engine.status$.subscribe, engine.status$.get)
+  return <UpdateGate updater={updater} status={status} onRetry={() => { void engine.syncNow(householdId) }}>{children}</UpdateGate>
+}
+
 export default function App() {
   // The invite QR opens /join#CODE; that page never talks to the server.
   if (location.pathname === '/join') return <Join code={decodeURIComponent(location.hash.slice(1))} />
-  return <Gate><SyncProvider><AppProvider><Shell /></AppProvider></SyncProvider></Gate>
+  return <Gate><SyncProvider><WithUpdates><AppProvider><Shell /></AppProvider></WithUpdates></SyncProvider></Gate>
 }

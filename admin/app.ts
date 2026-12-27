@@ -5,6 +5,7 @@ import {
 } from '../src/server/accounts'
 import { serverNow, setClockOffset } from '../src/server/clock'
 import { cancelInvite } from '../src/server/invites'
+import { getCurrentBuild, getMinimumBuild, setMinimumBuild } from '../src/server/sync/config'
 import { listHouseholds, listInvites, listPeople } from './queries'
 import { qrSvg } from './qr'
 import { esc, layout, when } from './views'
@@ -32,7 +33,7 @@ export function createAdminApp(db: D1Database, opts: { appUrl: string }) {
   }
 
   app.get('/', (c) => c.html(page('Admin', `<p>Manage households, people and invites on this computer.</p>
-<ul><li><a href="/households">Households</a></li><li><a href="/people">People</a></li><li><a href="/invites">Invites</a></li><li><a href="/devices">Devices</a></li></ul>`)))
+<ul><li><a href="/households">Households</a></li><li><a href="/people">People</a></li><li><a href="/invites">Invites</a></li><li><a href="/devices">Devices</a></li><li><a href="/version">Minimum version</a></li></ul>`)))
 
   // Households
   app.get('/households', async (c) => {
@@ -120,6 +121,21 @@ ${others.length ? `<form class="inline" method="post" action="/people/${esc(p.id
   app.post('/devices/:userId/sign-out', async (c) => {
     await signOutEverywhere(db, c.req.param('userId'), await serverNow(db))
     return c.redirect('/devices', 303)
+  })
+
+  // Minimum version: older apps are asked to update before they receive any more data.
+  const versionPage = async (note = '') => page('Minimum version', `${note}<p>Current version: <b>${await getCurrentBuild(db)}</b></p>
+<p>Minimum version: <b>${await getMinimumBuild(db)}</b></p>
+<p class="muted">Apps older than the minimum still send their waiting changes, then show "Update now" and receive nothing new until updated. It can never be set above the current version. Raise it only for a change older apps cannot understand.</p>
+<form method="post" action="/version">Set the minimum to <input name="minimum" type="number" min="0" step="1" value="${await getMinimumBuild(db)}" style="width:6em"> <button>Set</button></form>`)
+  app.get('/version', async (c) => c.html(await versionPage()))
+  app.post('/version', async (c) => {
+    try {
+      await setMinimumBuild(db, Number((await c.req.parseBody()).minimum), await getCurrentBuild(db))
+    } catch (e) {
+      return c.html(await versionPage(`<p class="error">${esc(e instanceof Error ? e.message : 'Something went wrong.')}</p>`), 400)
+    }
+    return c.redirect('/version', 303)
   })
 
   // Test clock (development builds only)
