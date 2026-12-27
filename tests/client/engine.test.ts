@@ -259,3 +259,64 @@ describe('concurrency and triggers', () => {
     })
   })
 })
+
+describe('review fixes', () => {
+  it('does not wipe anything for a 403 that is not the server saying "forbidden" (a proxy or filter)', async () => {
+    const { engine } = setup(() => new Response('<html>blocked</html>', { status: 403 }))
+    await mutate(db, 'h1', 'u1', [op('p1', 'A')])
+    const res = await engine.syncNow('h1')
+    expect(res).toMatchObject({ ok: false, reason: 'error' })
+    expect(await countPending(db, 'h1')).toBe(1)
+    expect(await db.places.get('p1')).toBeDefined()
+  })
+
+  it('does not sign out for a 401 that is not the server saying "unauthenticated"', async () => {
+    const { engine } = setup(() => new Response('captive portal', { status: 401 }))
+    await mutate(db, 'h1', 'u1', [op('p1', 'A')])
+    await engine.syncNow('h1')
+    expect(engine.status$.get().state).toBe('error')
+    expect(await db.places.count()).toBe(1)
+  })
+
+  it('tells the app when the person was removed from a household', async () => {
+    const removed: string[] = []
+    const requests: SyncRequest[] = []
+    const engine = createSyncEngine({
+      fetch: (async (_u: string, init: RequestInit) => { requests.push(JSON.parse(init.body as string)); return new Response('{"error":"forbidden"}', { status: 403 }) }) as unknown as typeof fetch,
+      db, now: () => Date.now(), build: 5, onEvent() {}, onRemoved: (h) => removed.push(h),
+    })
+    await engine.syncNow('h1')
+    expect(removed).toEqual(['h1'])
+  })
+
+  it('shows a problem, and retries, when the server answers with something that is not JSON', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    const { engine } = setup(() => new Response('<html>wifi login</html>', { status: 200 }))
+    await mutate(db, 'h1', 'u1', [op('p1', 'A')])
+    const res = await engine.syncNow('h1')
+    expect(res).toMatchObject({ ok: false, reason: 'error' })
+    expect(engine.status$.get().state).toBe('error')
+    expect(vi.getTimerCount()).toBe(1)
+    expect(await countPending(db, 'h1')).toBe(1)
+    engine.stop()
+  })
+
+  it('also sends waiting changes of a household that is not the active one', async () => {
+    const { engine, requests } = setup()
+    await mutate(db, 'h2', 'u1', [{ ...op('p2', 'Other'), id: 'other-op' }])
+    engine.start(() => 'h1')
+    await vi.waitFor(() => expect(requests.map((r) => r.householdId).sort()).toEqual(['h1', 'h2']))
+    expect(await countPending(db, 'h2')).toBe(0)
+    engine.stop()
+  })
+
+  it('counts waiting changes across every household', async () => {
+    const { engine, fetch } = setup()
+    fetch.mockRejectedValue(new TypeError('offline'))
+    await mutate(db, 'h1', 'u1', [op('p1', 'A')])
+    await mutate(db, 'h2', 'u1', [op('p2', 'B')])
+    await engine.syncNow('h1')
+    expect(engine.status$.get().waiting).toBe(2)
+    engine.stop()
+  })
+})

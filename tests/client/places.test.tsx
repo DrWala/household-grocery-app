@@ -16,7 +16,7 @@ const ctx = (householdId = 'h1') => ({ db, householdId, userId: 'u1' })
 const session = (householdId = 'h1', over: Partial<Session> = {}): Session => ({
   user: { id: 'u1', name: 'Sam' },
   households: [{ id: 'h1', name: 'Our home' }, { id: 'h2', name: 'Weekend flat' }],
-  db, signOut: async () => {}, signedOut: () => {}, activeHouseholdId: householdId, setActiveHouseholdId: () => {}, ...over,
+  db, signOut: async () => {}, signedOut: () => {}, refresh: () => {}, activeHouseholdId: householdId, setActiveHouseholdId: () => {}, ...over,
 })
 const withSession = (s: Session) => ({ children }: { children: React.ReactNode }) => <SessionContext.Provider value={s}>{children}</SessionContext.Provider>
 

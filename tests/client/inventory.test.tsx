@@ -16,7 +16,7 @@ beforeEach(() => { db = new GroceryDb(`inv-${++n}-${Math.random()}`) })
 const ctx = (householdId = 'h1') => ({ db, householdId, userId: 'u1' })
 const session = (): Session => ({
   user: { id: 'u1', name: 'Sam' }, households: [{ id: 'h1', name: 'Our home' }], db,
-  signOut: async () => {}, signedOut: () => {}, activeHouseholdId: 'h1', setActiveHouseholdId: () => {},
+  signOut: async () => {}, signedOut: () => {}, refresh: () => {}, activeHouseholdId: 'h1', setActiveHouseholdId: () => {},
 })
 const view = (ui: React.ReactElement) => render(<SessionContext.Provider value={session()}>{ui}</SessionContext.Provider>)
 
@@ -134,6 +134,44 @@ describe('Inventory screen', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
     expect(await within(sheet).findByRole('alert')).toBeTruthy()
     expect(await db.items.count()).toBe(0)
+  })
+})
+
+describe('Edit sheet only sends what was changed', () => {
+  const itemOps = async () => (await peekBatch(db, 'h1', 100)).map((e) => e.op).filter((o) => o.table === 'items')
+
+  async function openFor(nameText: string) {
+    const { ntuc } = await twoPlaces()
+    await addItem(ctx(), { name: nameText, categoryId: null, note: 'plain', sources: [{ placeId: ntuc, shopId: null }] })
+    view(<Inventory />)
+    fireEvent.click(await screen.findByText(nameText))
+    return await screen.findByRole('dialog', { name: /edit item/i })
+  }
+
+  it('sends no item change at all when nothing was changed', async () => {
+    const sheet = await openFor('Milk')
+    const before = (await itemOps()).length
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect((await itemOps()).length).toBe(before)
+  })
+
+  it('sends only the name when only the name was changed, so someone else\'s note edit survives', async () => {
+    const sheet = await openFor('Milk')
+    const before = (await itemOps()).length
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Milk powder' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(async () => expect((await itemOps()).length).toBe(before + 1))
+    expect((await itemOps()).at(-1)!.fields).toEqual({ name: 'Milk powder' })
+  })
+
+  it('sends no item change when only the places were changed', async () => {
+    const sheet = await openFor('Milk')
+    const before = (await itemOps()).length
+    fireEvent.click(await within(sheet).findByLabelText('India'))
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(async () => expect(await db.sources.count()).toBe(2))
+    expect((await itemOps()).length).toBe(before)
   })
 })
 

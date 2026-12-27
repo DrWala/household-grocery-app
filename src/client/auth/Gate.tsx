@@ -61,7 +61,7 @@ export function Gate({ children, db = defaultDb }: { children: ReactNode; db?: G
   const signedOut = () => setState({ kind: 'out' })
   const setActiveHouseholdId = (id: string) => { localStorage.setItem(ACTIVE_KEY, id); setActive(id) }
   return (
-    <SessionContext.Provider value={{ ...me, db, signOut, signedOut, activeHouseholdId, setActiveHouseholdId }}>
+    <SessionContext.Provider value={{ ...me, db, signOut, signedOut, refresh: load, activeHouseholdId, setActiveHouseholdId }}>
       {children}
     </SessionContext.Provider>
   )

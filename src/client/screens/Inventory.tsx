@@ -78,7 +78,12 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
           sources: places.filter((p) => isOn(p.id)).map((p) => ({ placeId: p.id, shopId: null })),
         })
       } else {
-        await editItem(ctx, id, { name: nameValue, categoryId: categoryValue, note: noteValue })
+        // Only what this person changed is sent, so someone else's edit to another field is never overwritten.
+        const patch: { name?: string; categoryId?: string | null; note?: string } = {}
+        if (nameValue !== name(existing!)) patch.name = nameValue
+        if (categoryValue !== ((existing!.category_id as string | null) ?? null)) patch.categoryId = categoryValue
+        if (noteValue !== ((existing!.note as string) ?? '')) patch.note = noteValue
+        if (Object.keys(patch).length) await editItem(ctx, id, patch)
         for (const p of places) {
           if (isOn(p.id) && !linked(p.id)) await linkSource(ctx, id, p.id, null)
           if (!isOn(p.id) && linked(p.id)) await unlinkSource(ctx, id, p.id, null)

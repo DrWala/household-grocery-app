@@ -26,6 +26,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     now,
     build: __BUILD_NUMBER__,
     onEvent: (e) => { void logEvent(session.db, e.level, e.event, e.details) },
+    onRemoved: () => session.refresh(),
   }), [session.db])
 
   useEffect(() => {

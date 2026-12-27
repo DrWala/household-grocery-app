@@ -7,6 +7,8 @@ export type Session = Me & {
   signOut: () => Promise<void>
   /** The server ended this login (for example the person was removed): go back to code entry. */
   signedOut: () => void
+  /** Asks the server again who this person is and which households they are in. */
+  refresh: () => void
   activeHouseholdId: string
   setActiveHouseholdId: (id: string) => void
 }

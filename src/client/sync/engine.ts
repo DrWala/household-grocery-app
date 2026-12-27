@@ -3,7 +3,7 @@ import { MAX_OPS_PER_SYNC, type SyncRequest, type SyncResponse } from '../../sha
 import { SYNCED_TABLES, type Row } from '../../shared/sync/types'
 import type { ClientEvent } from '../diagnostics/types'
 import type { GroceryDb } from '../db/db'
-import { countPending, peekBatch } from '../db/outbox'
+import { peekBatch } from '../db/outbox'
 import { wipeAll, wipeHousehold } from '../db/mutate'
 import { createStatusStore, type StatusStore } from './status'
 import { installTriggers } from './triggers'
@@ -19,7 +19,11 @@ export type SyncEngine = {
   stop(): void
 }
 
-type Deps = { fetch: typeof fetch; db: GroceryDb; now: () => number; build: number; onEvent: (e: ClientEvent) => void }
+type Deps = {
+  fetch: typeof fetch; db: GroceryDb; now: () => number; build: number; onEvent: (e: ClientEvent) => void
+  /** The server says this person is no longer in the household (its local data was just deleted). */
+  onRemoved?: (householdId: string) => void
+}
 type Position = { rev: number; syncVersion: string }
 type Notice = { id: string; householdId: string; message: string; at: number }
 
@@ -38,8 +42,8 @@ export function createSyncEngine(deps: Deps): SyncEngine {
   const event = (level: ClientEvent['level'], name: string, details?: ClientEvent['details']) =>
     deps.onEvent({ level, event: name, details, at: deps.now() })
 
-  async function refreshWaiting(householdId: string) {
-    store.set({ waiting: await countPending(db, householdId) })
+  async function refreshWaiting(_householdId?: string) {
+    store.set({ waiting: await db.outbox.count() })
   }
 
   function clearRetry(householdId: string) {
@@ -67,6 +71,18 @@ export function createSyncEngine(deps: Deps): SyncEngine {
   }
 
   async function run(householdId: string): Promise<SyncResult> {
+    try {
+      return await runRounds(householdId)
+    } catch {
+      // Anything unexpected (a page that is not JSON, a full disk): say so and try again later, never hang on "Syncing…".
+      store.set({ state: 'error', lastError: 'Something unexpected happened while syncing', waiting: await db.outbox.count().catch(() => 0) })
+      event('warn', 'sync.exception')
+      scheduleRetry(householdId)
+      return { ok: false, reason: 'error' }
+    }
+  }
+
+  async function runRounds(householdId: string): Promise<SyncResult> {
     store.set({ state: 'syncing' })
     let sent = 0
     let pulled = 0
@@ -90,27 +106,30 @@ export function createSyncEngine(deps: Deps): SyncEngine {
           body: JSON.stringify(request),
         })
       } catch {
-        store.set({ state: 'offline', waiting: await countPending(db, householdId) })
+        store.set({ state: 'offline', waiting: await db.outbox.count() })
         scheduleRetry(householdId)
         return { ok: false, reason: 'offline' }
       }
 
-      if (res.status === 401) {
+      // Only the server's own answers end a login or a membership; a proxy or filter that says 401/403 must not delete data.
+      const errorCode = res.status === 401 || res.status === 403 ? ((await res.clone().json().catch(() => null)) as { error?: string } | null)?.error : undefined
+      if (res.status === 401 && errorCode === 'unauthenticated') {
         await wipeAll(db)
         store.set({ state: 'signed_out', waiting: 0 })
         event('info', 'sync.signed_out')
         return { ok: false, reason: 'signed_out' }
       }
-      if (res.status === 403) {
+      if (res.status === 403 && errorCode === 'forbidden') {
         await wipeHousehold(db, householdId)
         await refreshWaiting(householdId)
         store.set({ state: 'synced' })
         event('info', 'sync.removed_from_household')
+        deps.onRemoved?.(householdId)
         return { ok: false, reason: 'forbidden' }
       }
       if (!res.ok) {
         const message = `The server answered with status ${res.status}`
-        store.set({ state: 'error', lastError: message, waiting: await countPending(db, householdId) })
+        store.set({ state: 'error', lastError: message, waiting: await db.outbox.count() })
         event('warn', 'sync.failed', { status: res.status })
         scheduleRetry(householdId)
         return { ok: false, reason: 'error' }
@@ -135,7 +154,7 @@ export function createSyncEngine(deps: Deps): SyncEngine {
     }
 
     failures.delete(householdId)
-    const waiting = await countPending(db, householdId)
+    const waiting = await db.outbox.count()
     store.set(blocked
       ? { state: 'update_required', waiting, lastError: null }
       : { state: 'synced', waiting, lastSync: deps.now(), lastError: null })
@@ -180,13 +199,19 @@ export function createSyncEngine(deps: Deps): SyncEngine {
     }
   }
 
+  /** Changes waiting for a household that is not the one on screen must not be stranded. */
+  async function syncOthers(current: string) {
+    const waiting = (await db.outbox.orderBy('householdId').uniqueKeys()) as string[]
+    for (const h of waiting) if (h !== current) void syncNow(h)
+  }
+
   return {
     syncNow,
     status$: store,
     start(getActiveHousehold) {
       this.stop()
       stopTriggers = installTriggers(
-        { sync: (h) => { void syncNow(h) }, changed: (h) => { active = h; void refreshWaiting(h) } },
+        { sync: (h) => { void syncNow(h); void syncOthers(h) }, changed: (h) => { active = h; void refreshWaiting(h) } },
         () => { active = getActiveHousehold() ?? active; return getActiveHousehold() },
       )
     },

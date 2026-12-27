@@ -9,6 +9,7 @@ import { Gate } from './auth/Gate'
 import { useSession } from './auth/session'
 import { Join } from './auth/Join'
 import { PullToRefresh } from './PullToRefresh'
+import { Notices } from './Notices'
 import { SyncStatus } from './SyncStatus'
 import { SyncProvider, useSync } from './sync/SyncProvider'
 import { UpdateGate } from './update/UpdateScreens'
@@ -27,6 +28,7 @@ function Shell() {
   return (
     <div className="app">
       <SyncStatus householdName={session.households.find((h) => h.id === householdId)?.name} />
+      <Notices db={session.db} householdId={householdId} />
       <PullToRefresh onRefresh={() => engine.syncNow(householdId)}><main>{screen}</main></PullToRefresh>
       <nav className="tabs" aria-label="Main">
         {[['lists', '', 'Lists'], ['inventory', 'inventory', 'Inventory'], ['settings', 'settings', 'Settings']].map(([k, path, label]) => (

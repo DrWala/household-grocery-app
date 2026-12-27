@@ -84,6 +84,24 @@ describe('Gate offline', () => {
   })
 })
 
+describe('Gate refresh', () => {
+  it('drops a household the server no longer lists and moves to the one that is left', async () => {
+    let households = ME.households
+    stubFetch(() => json(200, { ...ME, households }))
+    function Active() {
+      const s = useSession()
+      return <><p>Active {s.activeHouseholdId}</p><button onClick={s.refresh}>Reload me</button></>
+    }
+    localStorage.setItem('activeHousehold', 'h2')
+    render(<Gate db={db}><Active /></Gate>)
+    await screen.findByText('Active h2')
+    households = [ME.households[0]]
+    fireEvent.click(screen.getByRole('button', { name: 'Reload me' }))
+    expect(await screen.findByText('Active h1')).toBeTruthy()
+    localStorage.removeItem('activeHousehold')
+  })
+})
+
 describe('SyncStatusView', () => {
   const view = (status: Partial<Parameters<typeof SyncStatusView>[0]['status']>) =>
     render(<SyncStatusView status={{ state: 'synced', waiting: 0, lastSync: null, lastError: null, ...status }} onRefresh={() => {}} />)
@@ -147,6 +165,14 @@ describe('PullToRefresh', () => {
     } finally {
       Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
     }
+  })
+
+  it('does not claim success when the refresh failed', async () => {
+    const onRefresh = vi.fn(async () => ({ ok: false }))
+    render(<PullToRefresh onRefresh={onRefresh}><p>content</p></PullToRefresh>)
+    await act(async () => pull(screen.getByText('content').parentElement as HTMLElement, 100, 200))
+    expect(await screen.findByText(/could not refresh/i)).toBeTruthy()
+    expect(screen.queryByText(/updated just now/i)).toBeNull()
   })
 
   it('ignores an upward drag', async () => {

@@ -6,7 +6,7 @@ const THRESHOLD = 70
  * Pull down from the top of the page to refresh. An installed iPhone app has no browser
  * pull-to-refresh, so the app provides its own.
  */
-export function PullToRefresh({ onRefresh, children }: { onRefresh: () => Promise<unknown> | void; children: ReactNode }) {
+export function PullToRefresh({ onRefresh, children }: { onRefresh: () => Promise<{ ok: boolean } | void> | void; children: ReactNode }) {
   const startY = useRef<number | null>(null)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -16,10 +16,10 @@ export function PullToRefresh({ onRefresh, children }: { onRefresh: () => Promis
     startY.current = null
     if (from === null || y - from < THRESHOLD) return
     setMessage('Refreshing…')
-    try { await onRefresh() } finally {
-      setMessage('Updated just now')
-      setTimeout(() => setMessage(null), 2000)
-    }
+    let ok = true
+    try { const result = await onRefresh(); ok = result?.ok !== false } catch { ok = false }
+    setMessage(ok ? 'Updated just now' : 'Could not refresh. Your changes are safe and will be sent later.')
+    setTimeout(() => setMessage(null), 2000)
   }
 
   return (
