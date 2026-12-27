@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "phone": "vite build && vite preview --host --port 4173",
+    "phone": "tsx scripts/phone.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "db:migrate": "wrangler d1 migrations apply DB --local",

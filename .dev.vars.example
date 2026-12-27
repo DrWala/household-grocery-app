@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local-only secrets. .dev.vars is git-ignored and never deployed.
+# Nothing is needed yet; later phases may add values here.

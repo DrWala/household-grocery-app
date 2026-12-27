@@ -17,5 +17,24 @@
       "migrations_dir": "migrations"
     }
   ],
-  "vars": { "APP_URL": "http://localhost:5173" }
+  "vars": { "APP_URL": "http://localhost:5173" },
+  "env": {
+    // `npm run phone`: plain http on the home network, so cookies cannot be Secure. Never used in production.
+    "phone": {
+      "assets": {
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": ["/api/*"]
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "household-grocery",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "vars": { "APP_URL": "http://localhost:4173", "DEV_INSECURE_COOKIES": "1" }
+    }
+  }
 }
