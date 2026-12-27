@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "phone": "vite build && vite preview --host --port 4173",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "db:migrate": "wrangler d1 migrations apply DB --local",
+    "db:reset": "tsx scripts/reset-db.ts",
+    "db:seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
     "hono": "^5.0.6",
