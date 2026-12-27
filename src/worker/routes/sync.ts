@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { logQuietly } from '../../server/logs'
 import { applyOps, SyncBusy } from '../../server/sync/apply'
 import { getMinimumBuild } from '../../server/sync/config'
 import { changesSince } from '../../server/sync/pull'
@@ -33,6 +34,10 @@ sync.post('/api/sync', requireAuth, async (c) => {
     try {
       const result = await applyOps(db, { householdId, userId: c.var.userId, ops, now: c.var.now })
       ;({ applied, rejected } = result)
+      if (rejected.length) {
+        const reasons = [...new Set(rejected.map((r) => r.reason))].join(',')
+        await logQuietly(db, { userId: c.var.userId, sessionId: c.var.sessionId, build, now: c.var.now, events: [{ level: 'warn', event: 'sync.rejected', details: { count: rejected.length, reasons }, at: c.var.now }] })
+      }
       if (result.changed) rev = (await db.prepare('SELECT rev FROM households WHERE id = ?').bind(householdId).first<{ rev: number }>())!.rev
     } catch (e) {
       if (e instanceof SyncBusy) return c.json({ error: 'busy' }, 503)

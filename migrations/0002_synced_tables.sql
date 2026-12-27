@@ -79,3 +79,6 @@ CREATE UNIQUE INDEX sources_unique ON sources(household_id, item_id, place_id, s
 
 -- Lets the apply batch prove that the revision bump it made is its own (see src/server/sync/apply.ts).
 ALTER TABLE households ADD COLUMN batch_id TEXT;
+
+-- Daily per-session limit and cleanup of old rows (src/server/logs.ts).
+CREATE INDEX logs_session_created ON logs(session_id, created_at);
