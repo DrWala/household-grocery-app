@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process'
 import { cloudflare } from '@cloudflare/vite-plugin'
 import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vite'
 
 /** Build numbers only ever go up: one per commit. */
@@ -12,5 +13,28 @@ const buildNumber = (() => {
 export default defineConfig(({ mode }) => ({
   // Development-only code (test clock, insecure-cookie switch) is compiled out of `--mode production` builds.
   define: { __DEV_TOOLS__: JSON.stringify(mode !== 'production'), __BUILD_NUMBER__: JSON.stringify(buildNumber) },
-  plugins: [react(), cloudflare()],
+  plugins: [
+    react(),
+    cloudflare(),
+    VitePWA({
+      // A new version installs in the background and takes over the next time the app is opened.
+      registerType: 'prompt',
+      manifest: {
+        name: 'Household Grocery',
+        short_name: 'Groceries',
+        description: 'Shared shopping lists for the household',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        background_color: '#f6f5f1',
+        theme_color: '#1f6f54',
+        icons: [
+          { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: { navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'] },
+    }),
+  ],
 }))
