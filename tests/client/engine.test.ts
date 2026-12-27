@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GroceryDb } from '../../src/client/db/db'
-import { countPending, peekBatch } from '../../src/client/db/outbox'
+import { countPending } from '../../src/client/db/outbox'
 import { mutate } from '../../src/client/db/mutate'
 import { createSyncEngine, type SyncEngine } from '../../src/client/sync/engine'
 import type { Rejection, SyncRequest, SyncResponse } from '../../src/shared/sync/protocol'
-import type { Op, Row, SyncedTable } from '../../src/shared/sync/types'
+import type { Op, Row } from '../../src/shared/sync/types'
 
 let db: GroceryDb
 let n = 0
@@ -93,7 +93,7 @@ describe('receiving', () => {
 
   it('keeps a change made during the sync on screen over what was pulled (rebase)', async () => {
     let first = true
-    const { engine, requests } = setup(async (req) => {
+    const { engine, requests } = setup(async () => {
       if (!first) return {}
       first = false
       await mutate(db, 'h1', 'u1', [op('p1', 'My edit', Date.now() + 5)]) // typed while the request was on its way

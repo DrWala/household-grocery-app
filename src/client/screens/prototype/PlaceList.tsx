@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { useApp } from '../store'
-import { go } from '../router'
-import { Heading, Sheet, Top } from '../ui'
-import { ago, groupBy, itemOf, placeOf } from '../helpers'
-import type { Entry } from '../types'
+import { useApp } from './store'
+import { go } from './router'
+import { Heading, Sheet, Top } from '../../ui'
+import { ago, groupBy, itemOf, placeOf } from './helpers'
+import type { Entry } from './types'
 
 export function PlaceList({ placeId }: { placeId: string }) {
   const { d, go: act, nameOf } = useApp()

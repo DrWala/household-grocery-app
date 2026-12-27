@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useApp, uid } from '../store'
-import { go } from '../router'
-import { Top } from '../ui'
-import { fuzzyFilter, itemOf, placeOf } from '../helpers'
+import { useApp, uid } from './store'
+import { go } from './router'
+import { Top } from '../../ui'
+import { fuzzyFilter, itemOf, placeOf } from './helpers'
 
 export function Need({ placeId }: { placeId?: string }) {
   const { d } = useApp()

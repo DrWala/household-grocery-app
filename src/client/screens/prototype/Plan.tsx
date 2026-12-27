@@ -1,7 +1,7 @@
-import { useApp } from '../store'
-import { Heading, Top } from '../ui'
-import { back } from '../router'
-import { ago, dateStr, groupBy, itemOf, lastBought, placeOf } from '../helpers'
+import { useApp } from './store'
+import { Heading, Top } from '../../ui'
+import { back } from './router'
+import { ago, dateStr, groupBy, itemOf, lastBought, placeOf } from './helpers'
 
 export function Plan({ placeId }: { placeId: string }) {
   const { d, go: act, nameOf } = useApp()

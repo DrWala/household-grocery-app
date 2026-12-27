@@ -29,3 +29,15 @@ export function useCategories(): Row[] {
   return useLiveQuery(async () => (await db.categories.where('household_id').equals(householdId).toArray())
     .filter(live).sort((a, b) => String(a.name).localeCompare(String(b.name), 'en')), [db, householdId], []) ?? []
 }
+
+export function useItems(opts: { includeHidden?: boolean } = {}): Row[] {
+  const { db, householdId } = useDataCtx()
+  return useLiveQuery(async () => (await db.items.where('household_id').equals(householdId).toArray())
+    .filter((i) => live(i) && (opts.includeHidden || i.hidden_at === null)), [db, householdId, opts.includeHidden], []) ?? []
+}
+
+/** Every live link between an item and a place (and shop) in the active household. */
+export function useSources(): Row[] {
+  const { db, householdId } = useDataCtx()
+  return useLiveQuery(async () => (await db.sources.where('household_id').equals(householdId).toArray()).filter(live), [db, householdId], []) ?? []
+}
