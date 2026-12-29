@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { fuzzyFilter } from '../../shared/fuzzy'
 import { CommitInput } from '../components/CommitInput'
 import { addEntry, addNewItemToList, editEntry, moveToList, removeEntry } from '../data/entries'
-import { useDataCtx, useItems, useOpenEntries, usePlaces, useSources } from '../data/hooks'
+import { useDataCtx, useItems, useOpenEntries, usePlaces, useShops, useSources } from '../data/hooks'
 import { ValidationError } from '../data/ops'
 import { byPosition } from '../data/positions'
 import { go } from '../router'
@@ -25,6 +25,10 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const [justAdded, setJustAdded] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const place = places.find((p) => p.id === placeId)
+  const shops = useShops(placeId ?? '')
+  const [shopPick, setShopPick] = useState<{ place: string; shop: string } | null>(null)
+  const shop = shopPick && shopPick.place === placeId && shops.some((s) => s.id === shopPick.shop) ? shopPick.shop : ''
+  const shopName = nameOf(shops.find((s) => s.id === shop))
   const run = async (fn: () => Promise<unknown>) => {
     try { await fn(); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
@@ -36,14 +40,20 @@ export function Need({ placeId: given }: { placeId?: string }) {
       <div className="seg" role="group" aria-label="Add to which list">
         {places.map((p) => <button key={p.id} className={p.id === placeId ? 'on' : ''} aria-pressed={p.id === placeId} onClick={() => setPicked(p.id)}>{nameOf(p)}</button>)}
       </div>
+      {placeId && shops.length > 0 && (
+        <div className="seg" role="group" aria-label="Add under which shop">
+          <button className={!shop ? 'on' : ''} aria-pressed={!shop} onClick={() => setShopPick(null)}>Any shop</button>
+          {shops.map((s) => <button key={s.id} className={s.id === shop ? 'on' : ''} aria-pressed={s.id === shop} onClick={() => setShopPick({ place: placeId, shop: s.id })}>{nameOf(s)}</button>)}
+        </div>
+      )}
     </>
   )
   if (!placeId) return <>{header}{places.length === 0 && <p className="empty">Add a place in Settings first.</p>}</>
 
-  const pool = scope === 'place' ? items.filter((i) => sources.some((s) => s.item_id === i.id && s.place_id === placeId)) : items
+  const pool = scope === 'place' ? items.filter((i) => sources.some((s) => s.item_id === i.id && s.place_id === placeId && (!shop || ((s.shop_id as string) || '') === shop))) : items
   const sorted = [...pool].sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'en'))
   const matches = q.trim() ? fuzzyFilter(sorted, nameOf, q) : sorted
-  const shopFor = (itemId: string) => (sources.filter((s) => s.item_id === itemId && s.place_id === placeId).sort(byPosition)[0]?.shop_id as string) || null
+  const shopFor = (itemId: string) => shop || (sources.filter((s) => s.item_id === itemId && s.place_id === placeId).sort(byPosition)[0]?.shop_id as string) || null
   const placeName = (id: unknown) => nameOf(places.find((p) => p.id === id))
 
   const toggle = (itemId: string, here: { id: string } | undefined) => {
@@ -52,7 +62,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
     return run(() => addEntry(c, { itemId, placeId, shopId: shopFor(itemId), quantity: '' }))
   }
   const create = () => run(async () => {
-    const { itemId } = await addNewItemToList(c, { name: q, categoryId: null, placeId, shopId: null, quantity: '' })
+    const { itemId } = await addNewItemToList(c, { name: q, categoryId: null, placeId, shopId: shop || null, quantity: '' })
     setJustAdded(itemId)
   })
 
@@ -61,7 +71,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
       {header}
       <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items" />
       <div className="seg" role="group" aria-label="Where to search">
-        <button className={scope === 'place' ? 'on' : ''} onClick={() => setScope('place')}>Items at {nameOf(place)}</button>
+        <button className={scope === 'place' ? 'on' : ''} onClick={() => setScope('place')}>Items at {shopName || nameOf(place)}</button>
         <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All items</button>
       </div>
       {matches.map((i) => {

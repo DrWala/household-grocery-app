@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { addEntry, tick } from '../../src/client/data/entries'
 import { addItem } from '../../src/client/data/items'
-import { addPlace } from '../../src/client/data/places'
+import { addPlace, addShop } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 import { Need } from '../../src/client/screens/Need'
 
@@ -210,5 +210,66 @@ describe('from the home screen', () => {
     await screen.findByText(/which list/i)
     fireEvent.click(screen.getByRole('button', { name: /^← Lists$/ }))
     await waitFor(() => expect(location.hash).toBe('#/'))
+  })
+})
+
+describe('choosing the shop within a place', () => {
+  async function singapore() {
+    const sg = await addPlace(ctx(), 'Singapore')
+    const avighna = await addShop(ctx(), sg, 'Avighna', ''); const ntuc = await addShop(ctx(), sg, 'NTUC', '')
+    const cauli = await addItem(ctx(), { name: 'Cauliflower', categoryId: null, note: '', sources: [{ placeId: sg, shopId: avighna }] })
+    const rice = await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: sg, shopId: ntuc }] })
+    const other = await addPlace(ctx(), 'India')
+    return { sg, avighna, ntuc, cauli, rice, other }
+  }
+  const shopGroup = () => screen.findByRole('group', { name: 'Add under which shop' })
+
+  it('offers the places shops, with "Any shop" selected, and no shop row for a place without shops', async () => {
+    const { sg, other } = await singapore()
+    view(sg)
+    const group = await shopGroup()
+    expect((await within(group).findByRole('button', { name: 'Any shop' })).getAttribute('aria-pressed')).toBe('true')
+    expect(within(group).getByRole('button', { name: 'Avighna' })).toBeTruthy()
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Add to which list' })).getByRole('button', { name: 'India' }))
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Add under which shop' })).toBeNull())
+    expect(other).toBeTruthy()
+  })
+
+  it('files a new entry under the chosen shop, even for an item whose usual shop is different', async () => {
+    const { sg, avighna, rice } = await singapore()
+    view(sg)
+    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'Avighna' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
+    await screen.findByLabelText('Quantity for Rice')
+    expect((await open())[0]).toMatchObject({ item_id: rice, place_id: sg, shop_id: avighna })
+  })
+
+  it('with a shop chosen, lists that shop\'s items first; with Any shop, all of the place\'s items', async () => {
+    const { sg } = await singapore()
+    view(sg)
+    expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
+    fireEvent.click(within(await shopGroup()).getByRole('button', { name: 'NTUC' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Cauliflower/ })).toBeNull())
+    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
+  })
+
+  it('with Any shop an entry goes under the item\'s usual shop', async () => {
+    const { sg, avighna, cauli } = await singapore()
+    view(sg)
+    fireEvent.click(await screen.findByRole('button', { name: /^Cauliflower/ }))
+    await screen.findByLabelText('Quantity for Cauliflower')
+    expect((await open())[0]).toMatchObject({ item_id: cauli, shop_id: avighna })
+  })
+
+  it('a newly created item goes under the chosen shop', async () => {
+    const { sg, ntuc } = await singapore()
+    view(sg)
+    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'NTUC' }))
+    search('Tofu')
+    fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
+    await screen.findByLabelText('Quantity for Tofu')
+    expect((await open())[0]).toMatchObject({ place_id: sg, shop_id: ntuc })
   })
 })
