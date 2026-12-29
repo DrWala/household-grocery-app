@@ -25,6 +25,7 @@ export type PlanItem = {
   sourceId: string
   onThisList: Row | null
   onOtherList: { placeName: string } | null
+  onOtherListQuantity: string
   lastBought: { at: number; placeName: string; person: string } | null
   atHome: string
   atHomeUpdatedAt: number | null
@@ -132,6 +133,7 @@ export async function loadPlanList(db: GroceryDb, householdId: string, placeId: 
         item, sourceId: s.id,
         onThisList: open.find((e) => e.item_id === item.id && e.place_id === placeId && ((e.shop_id as string) || null) === shopId) ?? null,
         onOtherList: other ? { placeName: str(x.places.get(other.place_id as string)?.name) } : null,
+        onOtherListQuantity: other ? str(other.quantity) : '',
         lastBought: last ? { at: Number(last.cleared_at), placeName: str(x.places.get(last.place_id as string)?.name), person: memberName(names, str(lastTick?.user_id) || str(last.cleared_by)) } : null,
         atHome: str(item.at_home), atHomeUpdatedAt: typeof item.at_home_updated_at === 'number' ? item.at_home_updated_at : null,
       }

@@ -59,6 +59,10 @@ export async function editItem(c: DataCtx, id: string, patch: { name?: string; c
   await send(c, [upsert('items', id, fields)])
 }
 
+/** The free-text "At home quantity" of an item, with the time it was last updated. Nothing is calculated from it. */
+export const setAtHome = (c: DataCtx, id: string, text: string) =>
+  send(c, [upsert('items', id, { at_home: text.trim().slice(0, 120), at_home_updated_at: now() })])
+
 export const hideItem = (c: DataCtx, id: string) => send(c, [upsert('items', id, { hidden_at: now() })])
 export const unhideItem = (c: DataCtx, id: string) => send(c, [upsert('items', id, { hidden_at: null })])
 

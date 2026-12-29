@@ -10,3 +10,6 @@ export function ago(at: number, current: number = now()): string {
   const days = Math.round(hours / 24)
   return `${days} ${days === 1 ? 'day' : 'days'} ago`
 }
+
+/** "12 Dec" */
+export const dateStr = (at: number): string => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
