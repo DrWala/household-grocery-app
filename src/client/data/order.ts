@@ -59,7 +59,9 @@ export function planMove(rows: Positioned[], id: string, to: MoveTo): Array<{ id
   const moved = keyed[from]
   const rest = keyed.filter((r) => r.id !== id)
   const key = positionBetween(rest[target - 1]?.position, rest[target]?.position)
-  if (key.length <= MAX_KEY) {
+  const before = rest[target - 1]?.position, after = rest[target]?.position
+  const between = (before === undefined || before.localeCompare(key, 'en') < 0) && (after === undefined || key.localeCompare(after, 'en') < 0)
+  if (key.length <= MAX_KEY && between) {
     changes.set(id, key)
   } else {
     const ordered = [...rest.slice(0, target), moved, ...rest.slice(target)]

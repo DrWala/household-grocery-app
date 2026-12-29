@@ -300,3 +300,21 @@ describe('everything queued is acceptable to the server', () => {
     for (const op of queued) expect(validateOp(op), `${op.table} ${JSON.stringify(op.fields)}`).toEqual({ ok: true, op })
   })
 })
+
+describe('a quick double tap', () => {
+  it('ticks once and unticks once, however fast the taps come', async () => {
+    const { place, milk } = await setup()
+    const id = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '1' })
+    await Promise.all([tick(ctx(), id), tick(ctx(), id)])
+    expect((await db.ticks.toArray()).filter((t) => t.unticked_at === null)).toHaveLength(1)
+    await Promise.all([untick(ctx(), id), untick(ctx(), id)])
+    expect((await db.entries.get(id))!.status).toBe('to_buy')
+    expect((await db.ticks.toArray()).filter((t) => t.unticked_at === null)).toHaveLength(0)
+  })
+
+  it('adds an item to a list once when added twice at the same moment', async () => {
+    const { place, milk } = await setup()
+    await Promise.all([addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '' }), addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '' })].map((p) => p.catch(() => undefined)))
+    expect((await db.entries.toArray()).filter((e) => e.status === 'to_buy')).toHaveLength(1)
+  })
+})

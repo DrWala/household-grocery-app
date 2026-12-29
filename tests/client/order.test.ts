@@ -58,6 +58,15 @@ describe('planMove', () => {
     expect(final.map((r) => r.id).sort((x, y) => String(final.find((f) => f.id === x)!.position).localeCompare(String(final.find((f) => f.id === y)!.position), 'en'))).toEqual(['r0', 'r2', 'r1'])
   })
 
+  it('moves correctly when several rows share the same key (data from before keys were distinct, or two phones adding at once)', () => {
+    const tied = ['A', 'B', 'C', 'D', 'E'].map((id) => ({ id, position: 'a' }))
+    const apply = (changes: Array<{ id: string; position: string }>) => tied.map((r) => ({ ...r, position: changes.find((c) => c.id === r.id)?.position ?? r.position }))
+    const shown = (rows: Array<{ id: string; position: string }>) => [...rows].sort((x, y) => x.position.localeCompare(y.position, 'en') || x.id.localeCompare(y.id)).map((r) => r.id)
+    expect(shown(apply(planMove(tied, 'C', 'up')))).toEqual(['A', 'C', 'B', 'D', 'E'])
+    expect(shown(apply(planMove(tied, 'E', 'up')))).toEqual(['A', 'B', 'C', 'E', 'D'])
+    expect(shown(apply(planMove(tied, 'A', 'down')))).toEqual(['B', 'A', 'C', 'D', 'E'])
+  })
+
   it('re-spaces the whole list instead of growing a key past 40 characters', () => {
     let list = rows('a', 'b', 'c', 'd')
     for (let i = 0; i < 400; i++) {

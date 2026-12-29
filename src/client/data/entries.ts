@@ -6,6 +6,16 @@ import { mutate } from '../db/mutate'
 import { bottomPosition } from './items'
 import { cleanName, upsert, ValidationError, type DataCtx } from './ops'
 
+/** Runs one change at a time per key, so a quick double tap sees the result of the first tap instead of racing it. */
+const chains = new Map<string, Promise<unknown>>()
+function serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const run = (chains.get(key) ?? Promise.resolve()).catch(() => undefined).then(fn)
+  const tail = run.catch(() => undefined)
+  chains.set(key, tail)
+  void tail.then(() => { if (chains.get(key) === tail) chains.delete(key) })
+  return run
+}
+
 const send = (c: DataCtx, ops: Op[]) => mutate(c.db, c.householdId, c.userId, ops)
 const live = (r: Row | undefined, c: DataCtx): r is Row => !!r && r.household_id === c.householdId && r.deleted_at === null
 
@@ -45,10 +55,16 @@ async function newEntryOps(c: DataCtx, input: EntryInput): Promise<{ id: string;
 }
 
 /** Puts an item on a place's list. Quantity may be blank. Links the item to the place if it was not already. */
-export async function addEntry(c: DataCtx, input: EntryInput): Promise<string> {
-  const { id, ops } = await newEntryOps(c, input)
-  await send(c, ops)
-  return id
+export function addEntry(c: DataCtx, input: EntryInput): Promise<string> {
+  return serial(`add:${c.householdId}:${input.itemId}:${input.placeId}:${input.shopId ?? ''}`, async () => {
+    // Already waiting on that list (a double tap, or "Put back" pressed twice): that entry is the answer.
+    const open = (await c.db.entries.where('household_id').equals(c.householdId).toArray())
+      .find((e) => e.deleted_at === null && e.status === 'to_buy' && e.item_id === input.itemId && e.place_id === input.placeId && ((e.shop_id as string) || null) === input.shopId)
+    if (open) return open.id
+    const { id, ops } = await newEntryOps(c, input)
+    await send(c, ops)
+    return id
+  })
 }
 
 /** An entry still waiting to be bought on that list, so a caller can offer to edit it instead of adding a second. */
@@ -79,14 +95,16 @@ const tickOps = (c: DataCtx, entryId: string): Op[] => [
 ]
 
 /** Puts an entry in the basket: a tick row (who and when) and the new status, together. */
-export async function tick(c: DataCtx, entryId: string): Promise<void> {
+export const tick = (c: DataCtx, entryId: string): Promise<void> => serial(`tick:${c.householdId}:${entryId}`, () => tickNow(c, entryId))
+async function tickNow(c: DataCtx, entryId: string): Promise<void> {
   const entry = await c.db.entries.get(entryId)
   if (!live(entry, c) || entry.status !== 'to_buy') return
   await send(c, tickOps(c, entryId))
 }
 
 /** Tapping a ticked entry again: your own tick ends first, otherwise the latest one. It leaves the basket when none are left. */
-export async function untick(c: DataCtx, entryId: string): Promise<void> {
+export const untick = (c: DataCtx, entryId: string): Promise<void> => serial(`tick:${c.householdId}:${entryId}`, () => untickNow(c, entryId))
+async function untickNow(c: DataCtx, entryId: string): Promise<void> {
   const entry = await c.db.entries.get(entryId)
   if (!live(entry, c) || entry.status !== 'in_basket') return
   const valid = await validTicks(c, entryId)
