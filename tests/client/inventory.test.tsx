@@ -247,3 +247,33 @@ describe('choosing shops for an item', () => {
     await waitFor(async () => expect((await db.sources.toArray())[0]).toMatchObject({ shop_id: '' }))
   })
 })
+
+describe('place and shop boxes in the item sheet', () => {
+  it('ticking a shop unticks "any shop" for that place, and ticking the place unticks its shops', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    await addShop(ctx(), place, 'Giant', ''); await addShop(ctx(), place, 'Watsons', '')
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: /add item/i }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    const box = (label: string) => within(sheet).getByLabelText(label) as HTMLInputElement
+    await within(sheet).findByLabelText('Shop: Giant')
+    fireEvent.click(box('Malaysia'))
+    expect(box('Malaysia').checked).toBe(true)
+    fireEvent.click(box('Shop: Giant'))
+    expect(box('Shop: Giant').checked).toBe(true)
+    expect(box('Malaysia').checked).toBe(false)
+    fireEvent.click(box('Shop: Watsons'))
+    expect(box('Shop: Giant').checked && box('Shop: Watsons').checked).toBe(true)
+    fireEvent.click(box('Malaysia'))
+    expect(box('Malaysia').checked).toBe(true)
+    expect(box('Shop: Giant').checked || box('Shop: Watsons').checked).toBe(false)
+  })
+
+  it('does not say "(only this shop)" any more', async () => {
+    const place = await addPlace(ctx(), 'Malaysia'); await addShop(ctx(), place, 'Giant', '')
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: /add item/i }))
+    await screen.findByLabelText('Shop: Giant')
+    expect(screen.queryByText(/only this shop/i)).toBeNull()
+  })
+})

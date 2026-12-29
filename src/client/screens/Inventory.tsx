@@ -130,18 +130,18 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
       {places.map((p) => (
         <div key={p.id}>
           <label className="check-row">
-            <input type="checkbox" checked={isOn(p.id)} onChange={(e) => setChosen((c) => ({ ...c, [keyOf(p.id, '')]: e.target.checked }))} />
+            <input type="checkbox" checked={isOn(p.id)} onChange={(e) => setChosen((c) => ({ ...c, ...(e.target.checked ? Object.fromEntries(shops.filter((s) => s.place_id === p.id).map((s) => [keyOf(p.id, s.id), false])) : {}), [keyOf(p.id, '')]: e.target.checked }))} />
             <span className="name">{name(p)}</span>
           </label>
           {shops.filter((s) => s.place_id === p.id).map((s) => (
             <label key={s.id} className="check-row" style={{ marginLeft: 28 }}>
-              <input type="checkbox" aria-label={`Shop: ${name(s)}`} checked={isOn(p.id, s.id)} onChange={(e) => setChosen((c) => ({ ...c, [keyOf(p.id, s.id)]: e.target.checked }))} />
-              <span>{name(s)} <span className="muted">(only this shop)</span></span>
+              <input type="checkbox" aria-label={`Shop: ${name(s)}`} checked={isOn(p.id, s.id)} onChange={(e) => setChosen((c) => ({ ...c, ...(e.target.checked ? { [keyOf(p.id, '')]: false } : {}), [keyOf(p.id, s.id)]: e.target.checked }))} />
+              <span>{name(s)}</span>
             </label>
           ))}
         </div>
       ))}
-      <p className="muted">Tick a place for "any shop there", or tick particular shops. Adding a place here never puts the item on a list. Only a person does that.</p>
+      <p className="muted">Tick a place for any shop there, or tick particular shops instead. Adding a place here never puts the item on a list. Only a person does that.</p>
       {error && <p role="alert" className="error">{error}</p>}
       <button className="btn primary" onClick={() => void save()}>Save</button>
       {id && !hiding && <button className="btn danger" onClick={async () => { const r = await canHide(ctx, 'item', id); setHiding({ blocked: r.ok ? null : r.message }) }}>Hide this item</button>}
