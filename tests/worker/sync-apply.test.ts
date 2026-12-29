@@ -191,3 +191,15 @@ describe('entries and ticks', () => {
     expect((await applyOps(env.DB, args([noStatus]))).rejected[0].reason).toBe('missing_field')
   })
 })
+
+describe('moving an item in a list', () => {
+  it('applies a position change that carries the source keys, and keeps the later position', async () => {
+    await seedAccounts(env.DB)
+    await applyOps(env.DB, args([op('places', 'p1', { name: 'NTUC' }), op('items', 'i1', { name: 'Milk' })]))
+    const key = { item_id: 'i1', place_id: 'p1', shop_id: '' }
+    await applyOps(env.DB, args([op('sources', 'i1|p1|none', { ...key, position: 'a' })]))
+    const res = await applyOps(env.DB, args([{ ...op('sources', 'i1|p1|none', { ...key, position: 'bi' }), ts: T0 + 5000 }]))
+    expect(res.rejected).toEqual([])
+    expect(await row('sources', 'i1|p1|none')).toMatchObject({ position: 'bi' })
+  })
+})

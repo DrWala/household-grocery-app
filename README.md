@@ -42,6 +42,22 @@ Use two browser profiles (or one normal and one private window) so they are two 
 
 Offline testing needs `http://localhost` (the service worker does not exist on plain `http://` over the network, so a real phone only gets the online parts until Phase 6). Run `npm run build && npx vite preview` (or `npm run test:e2e`) to get the service worker; `npm run dev` has none.
 
+## Trying the shopping lists on your computer (Phase 3)
+
+You need two people to see sync properly. Use two browser profiles (or one normal and one private window) on `http://localhost:5173`, each joined with its own invite code (see "Inviting someone locally").
+
+A practice shop, start to finish:
+
+1. Profile A: Settings → add places (for example NTUC and Malaysia) and a few shops; Inventory → add items and tick where each can be bought. An item tagged for two places appears only on the list you choose.
+2. Lists → open a place → **I need something** (type a typo like "mlik"), or **Plan** to tap through everything bought there. Opening Plan adds nothing.
+3. Profile B: pull down or tap Refresh. B sees A's list. Tick things on both; ticks show who and when. Without refreshing, the list screens also check gently on their own (after 30 seconds, then less often when nothing changes).
+4. Open an item's **Details** for quantity, notes, "Still need more", moving it to another shop or list, and Move up / Move down. **Reorder** shows drag handles; a removed item comes back in its old position when added again.
+5. **Finish shopping** clears what you chose (your own ticks are chosen for you; other people's are listed apart). **Recently bought** (on the Lists tab) lets you put things back.
+6. In DevTools → Network, set **Offline** and repeat any of the above; it all works and sends when you go back online.
+7. The 7-day clear: with the test clock (see "Test clock"), move the server eight days ahead and pull to refresh; things ticked and never finished clear by themselves and appear under Recently bought as "cleared automatically".
+
+**Still to do by hand (not covered by the automatic tests):** a practice shop with about 20 items and two real phones, one-handed ticking and dragging with a thumb, in a shop with poor signal. That is part of the Phase 5 home trial.
+
 ### Admin: Logs and Minimum version
 
 - **Logs** (http://127.0.0.1:8788/logs): warnings and errors that phones reported (and server errors), filterable by person and build. 30 days are kept. Phones send only the kind of error and a few plain details, never names, notes or codes.

@@ -8,7 +8,7 @@ import { loadPlaceList } from '../../src/client/data/placeList'
 import { GroceryDb } from '../../src/client/db/db'
 import { applyOp } from '../../src/shared/sync/merge'
 import { peekBatch } from '../../src/client/db/outbox'
-import { categoryPositionId } from '../../src/shared/sync/schema'
+import { categoryPositionId, validateOp } from '../../src/shared/sync/schema'
 import type { Row } from '../../src/shared/sync/types'
 
 let db: GroceryDb
@@ -163,5 +163,25 @@ describe('moving categories and shops', () => {
     expect(await shops()).toEqual(['Giant', 'Watsons'])
     await moveShop(ctx(), place, watsons, [giant, watsons], 'up')
     expect(await shops()).toEqual(['Watsons', 'Giant'])
+  })
+})
+
+describe('what a move sends to the server', () => {
+  it('passes the server\'s own validation for entries, categories and shops (a bare position change would be refused)', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', ''); const watsons = await addShop(ctx(), place, 'Watsons', '')
+    const dairy = await addCategory(ctx(), 'Dairy'); const veg = await addCategory(ctx(), 'Veg')
+    const ids: string[] = []
+    for (const [name, cat] of [['Milk', dairy], ['Cheese', dairy], ['Kale', veg]] as const) {
+      const item = await addItem(ctx(), { name, categoryId: cat, note: '', sources: [{ placeId: place, shopId: giant }] })
+      ids.push(item); await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    }
+    const before = (await peekBatch(db, 'h1', 1000)).length
+    await moveEntry(ctx(), place, giant, ids[0], [ids[0], ids[1]], 'down')
+    await moveCategory(ctx(), place, giant, veg, [dairy, veg], 'up')
+    await moveShop(ctx(), place, watsons, [giant, watsons], 'up')
+    const sent = (await peekBatch(db, 'h1', 1000)).slice(before).map((e) => e.op)
+    expect(new Set(sent.map((o) => o.table))).toEqual(new Set(['sources', 'category_positions', 'shops']))
+    for (const op of sent) expect(validateOp(op), `${op.table} ${JSON.stringify(op.fields)}`).toEqual({ ok: true, op })
   })
 })

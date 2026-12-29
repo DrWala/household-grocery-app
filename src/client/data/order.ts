@@ -76,7 +76,8 @@ const send = (c: DataCtx, ops: Op[]) => ops.length ? mutate(c.db, c.householdId,
 export async function moveEntry(c: DataCtx, placeId: string, shopId: string | null, itemId: string, visibleItemIds: string[], to: MoveTo): Promise<void> {
   const rows = await Promise.all(visibleItemIds.map(async (id) => ({ id, position: (await c.db.sources.get(sourceId(id, placeId, shopId)))?.position })))
   const changes = planMove(rows, itemId, to)
-  await send(c, changes.map((ch) => upsert('sources', sourceId(ch.id, placeId, shopId), { position: ch.position })))
+  // The server needs the keys that make up a source's id in every change to it, not only the new position.
+  await send(c, changes.map((ch) => upsert('sources', sourceId(ch.id, placeId, shopId), { item_id: ch.id, place_id: placeId, shop_id: shopId ?? '', position: ch.position })))
 }
 
 /** Moves a category within one shop group of a place. Categories nobody has ordered yet get a place as they are shown. */

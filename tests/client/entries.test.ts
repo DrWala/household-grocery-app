@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addEntry, addNewItemToList, editEntry, findOpenEntry, finishShopping, moveToList, putBack, removeEntry, setBoughtNote, stillNeedMore, tick, untick } from '../../src/client/data/entries'
+import { addEntry, addNewItemToList, editEntry, findOpenEntry, finishShopping, hideItemAndRemoveEntries, moveToList, putBack, removeEntry, setBoughtNote, stillNeedMore, tick, untick } from '../../src/client/data/entries'
 import { addItem, hideItem } from '../../src/client/data/items'
 import { addPlace, addShop, hidePlace } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 import { peekBatch } from '../../src/client/db/outbox'
-import { sourceId } from '../../src/shared/sync/schema'
+import { sourceId, validateOp } from '../../src/shared/sync/schema'
 
 let db: GroceryDb
 let n = 0
@@ -278,5 +278,25 @@ describe('addNewItemToList', () => {
     await expect(addNewItemToList(ctx(), { name: 'Tofu', categoryId: null, placeId: 'nope', shopId: null, quantity: '' })).rejects.toThrow(/place/i)
     expect((await peekBatch(db, 'h1', 100)).length).toBe(before)
     expect(await db.items.count()).toBe(0)
+  })
+})
+
+describe('everything queued is acceptable to the server', () => {
+  it('passes the server\'s validation for a whole shopping scenario', async () => {
+    const { place, other, milk } = await setup()
+    const shop = await addShop(ctx(), place, 'Giant', 'note')
+    const a = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: shop, quantity: '2', note: 'x' })
+    await editEntry(ctx(), a, { quantity: '3', note: 'y', shopId: null })
+    await tick(ctx(), a); await setBoughtNote(ctx(), a, 'tea instead'); await untick(ctx(), a); await tick(ctx(), a)
+    const more = await stillNeedMore(ctx(), a, '1')
+    const { entryId } = await addNewItemToList(ctx(), { name: 'Tofu', categoryId: null, placeId: place, shopId: null, quantity: '' })
+    await moveToList(ctx(), more, other, null)
+    await finishShopping(ctx(), { clear: [a], remove: [entryId], move: [] })
+    await putBack(ctx(), a)
+    await removeEntry(ctx(), (await findOpenEntry(ctx(), milk, place))!.id)
+    await hideItemAndRemoveEntries(ctx(), milk)
+    const queued = (await peekBatch(db, 'h1', 1000)).map((e) => e.op)
+    expect(queued.length).toBeGreaterThan(20)
+    for (const op of queued) expect(validateOp(op), `${op.table} ${JSON.stringify(op.fields)}`).toEqual({ ok: true, op })
   })
 })
