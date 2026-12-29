@@ -4,7 +4,7 @@ import { newId } from '../../shared/ids'
 import { sourceId } from '../../shared/sync/schema'
 import type { Op } from '../../shared/sync/types'
 import { cleanName, remove, upsert, ValidationError, type DataCtx } from './ops'
-import { positionAfter } from './positions'
+import { byPosition, positionAfter } from './positions'
 
 export type SourceInput = { placeId: string; shopId: string | null }
 
@@ -19,6 +19,15 @@ async function livePlace(c: DataCtx, placeId: string, shopId: string | null) {
   }
 }
 
+/** A sort key that puts something at the bottom of one place-and-shop heading (new items go at the bottom). */
+export async function bottomPosition(c: DataCtx, placeId: string, shopId: string | null, extra: string[] = []): Promise<string> {
+  const siblings = (await c.db.sources.where('household_id').equals(c.householdId).toArray())
+    .filter((s) => s.deleted_at === null && s.place_id === placeId && (s.shop_id || '') === (shopId ?? ''))
+    .sort(byPosition)
+  const keys = [...siblings.map((s) => String(s.position ?? '')), ...extra].sort((a, b) => a.localeCompare(b, 'en'))
+  return positionAfter(keys[keys.length - 1])
+}
+
 const sourceOp = (itemId: string, s: SourceInput, position = 'a'): Op =>
   upsert('sources', sourceId(itemId, s.placeId, s.shopId), { item_id: itemId, place_id: s.placeId, shop_id: s.shopId ?? '', position })
 
@@ -27,9 +36,17 @@ export async function addItem(c: DataCtx, input: { name: string; categoryId: str
   const name = cleanName(input.name)
   for (const s of input.sources) await livePlace(c, s.placeId, s.shopId)
   const id = newId()
+  const sources: Op[] = []
+  const taken = new Map<string, string[]>()
+  for (const s of input.sources) {
+    const k = `${s.placeId}|${s.shopId ?? ''}`
+    const position = await bottomPosition(c, s.placeId, s.shopId, taken.get(k))
+    taken.set(k, [...(taken.get(k) ?? []), position])
+    sources.push(sourceOp(id, s, position))
+  }
   await send(c, [
     upsert('items', id, { name, category_id: input.categoryId, note: input.note.trim().slice(0, 500), at_home: '', at_home_updated_at: null, hidden_at: null }),
-    ...input.sources.map((s) => sourceOp(id, s)),
+    ...sources,
   ])
   return id
 }
@@ -48,7 +65,7 @@ export const unhideItem = (c: DataCtx, id: string) => send(c, [upsert('items', i
 /** The same item, place and shop always give the same id, so two phones linking at once make one row. */
 export async function linkSource(c: DataCtx, itemId: string, placeId: string, shopId: string | null): Promise<void> {
   await livePlace(c, placeId, shopId)
-  await send(c, [sourceOp(itemId, { placeId, shopId }, positionAfter())])
+  await send(c, [sourceOp(itemId, { placeId, shopId }, await bottomPosition(c, placeId, shopId))])
 }
 
 export const unlinkSource = (c: DataCtx, itemId: string, placeId: string, shopId: string | null) =>

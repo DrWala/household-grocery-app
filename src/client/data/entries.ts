@@ -3,8 +3,8 @@ import { newId } from '../../shared/ids'
 import { sourceId } from '../../shared/sync/schema'
 import type { Op, Row } from '../../shared/sync/types'
 import { mutate } from '../db/mutate'
+import { bottomPosition } from './items'
 import { upsert, ValidationError, type DataCtx } from './ops'
-import { byPosition, positionAfter } from './positions'
 
 const send = (c: DataCtx, ops: Op[]) => mutate(c.db, c.householdId, c.userId, ops)
 const live = (r: Row | undefined, c: DataCtx): r is Row => !!r && r.household_id === c.householdId && r.deleted_at === null
@@ -24,11 +24,7 @@ async function check(c: DataCtx, itemId: string, placeId: string, shopId: string
 async function sourceOpIfMissing(c: DataCtx, itemId: string, placeId: string, shopId: string | null): Promise<Op[]> {
   const existing = await c.db.sources.get(sourceId(itemId, placeId, shopId))
   if (existing && existing.deleted_at === null) return []
-  const siblings = (await c.db.sources.where('household_id').equals(c.householdId).toArray())
-    .filter((s) => s.deleted_at === null && s.place_id === placeId && (s.shop_id || '') === (shopId ?? ''))
-    .sort(byPosition)
-  const last = siblings.length ? String(siblings[siblings.length - 1].position ?? '') : undefined
-  return [upsert('sources', sourceId(itemId, placeId, shopId), { item_id: itemId, place_id: placeId, shop_id: shopId ?? '', position: positionAfter(last) })]
+  return [upsert('sources', sourceId(itemId, placeId, shopId), { item_id: itemId, place_id: placeId, shop_id: shopId ?? '', position: await bottomPosition(c, placeId, shopId) })]
 }
 
 export type EntryInput = { itemId: string; placeId: string; shopId: string | null; quantity: string; note?: string }
