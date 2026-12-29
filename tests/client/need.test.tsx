@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { addEntry, tick } from '../../src/client/data/entries'
@@ -162,6 +162,34 @@ describe('creating a new item from the same screen', () => {
     expect((await open())[0]).toMatchObject({ item_id: item.id, place_id: ntuc })
     expect((await db.sources.toArray()).some((s) => s.item_id === item.id && s.place_id === ntuc)).toBe(true)
     expect(location.hash).not.toBe(`#/place/${ntuc}`)
+  })
+})
+
+describe('choosing the list on the same screen', () => {
+  it('shows every place as a choice, with the one you came from selected', async () => {
+    const { ntuc } = await setup()
+    view(ntuc)
+    const group = await screen.findByRole('group', { name: 'Add to which list' })
+    expect((await within(group).findByRole('button', { name: 'NTUC' })).getAttribute('aria-pressed')).toBe('true')
+    expect(within(group).getByRole('button', { name: 'Malaysia' }).getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('switching the list changes where items are added and which items are listed first', async () => {
+    const { ntuc, malaysia, india, atta } = await setup()
+    view(ntuc)
+    fireEvent.click(await within(await screen.findByRole('group', { name: 'Add to which list' })).findByRole('button', { name: 'India' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Atta flour/ }))
+    await screen.findByLabelText('Quantity for Atta flour')
+    expect((await open())[0]).toMatchObject({ item_id: atta, place_id: india })
+    expect((await open()).some((e) => e.place_id === ntuc || e.place_id === malaysia)).toBe(false)
+  })
+
+  it('Done goes to the list that was chosen', async () => {
+    const { malaysia } = await setup()
+    view()
+    fireEvent.click(await screen.findByRole('button', { name: 'Malaysia' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(location.hash).toBe(`#/place/${malaysia}`))
   })
 })
 

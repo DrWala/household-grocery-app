@@ -10,31 +10,16 @@ import { Top } from '../ui'
 
 const nameOf = (r: object | undefined) => String((r as { name?: unknown } | undefined)?.name ?? '')
 
-/** "I need something": one screen for one list. Search, tap to add (the quantity box is ready), keep going, then Done. */
+/** "I need something": one screen. Pick the list, search, tap to add (the quantity box is ready), keep going, then Done. */
 export function Need({ placeId: given }: { placeId?: string }) {
-  const places = usePlaces()
-  const [picked, setPicked] = useState<string | null>(null)
-  const placeId = given ?? picked ?? (places.length === 1 ? places[0].id : undefined)
-  if (!placeId) {
-    return (
-      <>
-        <Top title="I need something" sub="Which list is it for?" backLabel="Lists" onBack={() => go('')} />
-        <div className="stack">
-          {places.map((p) => <button key={p.id} className="card row-btn" onClick={() => setPicked(p.id)}><b>{nameOf(p)}</b></button>)}
-        </div>
-        {places.length === 0 && <p className="empty">Add a place in Settings first.</p>}
-      </>
-    )
-  }
-  return <AddToList placeId={placeId} fromHome={!given} />
-}
-
-function AddToList({ placeId, fromHome }: { placeId: string; fromHome: boolean }) {
   const c = useDataCtx()
   const items = useItems()
   const places = usePlaces()
   const sources = useSources()
   const open = useOpenEntries()
+  const [picked, setPicked] = useState<string | null>(null)
+  const placeId = picked ?? given ?? (places.length === 1 ? places[0].id : undefined)
+  const fromHome = !given
   const [q, setQ] = useState('')
   const [scope, setScope] = useState<'place' | 'all'>('place')
   const [justAdded, setJustAdded] = useState<string | null>(null)
@@ -43,6 +28,17 @@ function AddToList({ placeId, fromHome }: { placeId: string; fromHome: boolean }
   const run = async (fn: () => Promise<unknown>) => {
     try { await fn(); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
+
+  const header = (
+    <>
+      <Top title="I need something" sub={placeId ? `For ${nameOf(place)}` : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => go(fromHome || !placeId ? '' : `place/${placeId}`)} />
+      {error && <div className="notice" role="alert">{error}</div>}
+      <div className="seg" role="group" aria-label="Add to which list">
+        {places.map((p) => <button key={p.id} className={p.id === placeId ? 'on' : ''} aria-pressed={p.id === placeId} onClick={() => setPicked(p.id)}>{nameOf(p)}</button>)}
+      </div>
+    </>
+  )
+  if (!placeId) return <>{header}{places.length === 0 && <p className="empty">Add a place in Settings first.</p>}</>
 
   const pool = scope === 'place' ? items.filter((i) => sources.some((s) => s.item_id === i.id && s.place_id === placeId)) : items
   const sorted = [...pool].sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'en'))
@@ -62,8 +58,7 @@ function AddToList({ placeId, fromHome }: { placeId: string; fromHome: boolean }
 
   return (
     <>
-      <Top title="I need something" sub={`For ${nameOf(place)}`} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => go(fromHome ? '' : `place/${placeId}`)} />
-      {error && <div className="notice" role="alert">{error}</div>}
+      {header}
       <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items" />
       <div className="seg" role="group" aria-label="Where to search">
         <button className={scope === 'place' ? 'on' : ''} onClick={() => setScope('place')}>Items at {nameOf(place)}</button>
