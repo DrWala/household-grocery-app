@@ -136,6 +136,20 @@ describe('reordering', () => {
     expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ })).toHaveLength(0)
   })
 
+  it('keeps the handle\'s space when there is no handle, so rows do not jump sideways between one item and two', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', '')
+    const item = await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    view(place)
+    const row = (await screen.findByRole('button', { name: /^Milk/ })).closest('.entry') as HTMLElement
+    expect(row.querySelector('.handle-spacer')).not.toBeNull()
+    expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ })).toHaveLength(0)
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const width = (sel: string) => css.match(new RegExp(`\\${sel}\\s*\\{[^}]*width:\\s*(\\d+)px`))?.[1]
+    expect(width('.handle-spacer')).toBe(width('.handle'))
+  })
+
   it('two entries under one heading can be dragged, so both get handles', async () => {
     const place = await addPlace(ctx(), 'NTUC')
     for (const name of ['Milk', 'Eggs']) {

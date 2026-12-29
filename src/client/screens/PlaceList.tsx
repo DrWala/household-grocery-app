@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { SortableList, SortableRow } from '../components/Sortable'
+import { HandleSpacer, SortableList, SortableRow } from '../components/Sortable'
 import { useWakeLock } from '../components/WakeLock'
 import { editEntry, moveToList, removeEntry, setBoughtNote, stillNeedMore, tick, untick } from '../data/entries'
 import { useDataCtx, usePlaces, useShops } from '../data/hooks'
@@ -108,7 +108,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
               <SortableList ids={catIds} onMove={(id, over) => moveBlock(catIds, id, over, (cid, idx) => moveCategory(c, placeId, g.shopId, cid, catIds, idx))}>
                 {g.categories.map((cat) => cat.categoryId
                   ? <SortableRow key={cat.categoryId} id={cat.categoryId} label={cat.name} className="cat-block" solo={catIds.length < 2}>{(h) => catBlock(g, cat, h)}</SortableRow>
-                  : <div key="none">{catBlock(g, cat, null)}</div>)}
+                  : <div key="none">{catBlock(g, cat, <HandleSpacer />)}</div>)}
               </SortableList>
             </>
           )
@@ -117,7 +117,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
           <SortableList ids={shopIds} onMove={(id, over) => moveBlock(shopIds, id, over, (sid, idx) => moveShop(c, placeId, sid, shopIds, idx))}>
             {toBuy.map((g) => g.shopId
               ? <SortableRow key={g.shopId} id={g.shopId} label={g.shopName} className="shop-section" solo={shopIds.length < 2}>{(h) => <section>{shopBlock(g, h)}</section>}</SortableRow>
-              : <section key="none">{shopBlock(g, null)}</section>)}
+              : <section key="none">{shopBlock(g, <HandleSpacer />)}</section>)}
           </SortableList>
         )
       })()}

@@ -18,6 +18,9 @@ export function SortableList({ ids, onMove, children }: { ids: string[]; onMove:
   )
 }
 
+/** Takes the place of a handle that is not shown, so rows line up the same with or without one. */
+export const HandleSpacer = () => <span className="handle-spacer" aria-hidden />
+
 /** One draggable row. `children` receives the handle button to place wherever the row wants it. */
 /** `solo` means there is nothing to swap with, so no handle is shown. */
 export function SortableRow({ id, label, className = '', solo = false, children }: { id: string; label: string; className?: string; solo?: boolean; children: (handle: ReactNode) => ReactNode }) {
@@ -25,7 +28,7 @@ export function SortableRow({ id, label, className = '', solo = false, children 
   const handle = <button type="button" ref={setActivatorNodeRef} className="handle" aria-label={`Drag to reorder ${label}`} {...attributes} {...listeners}>⠿</button>
   return (
     <div ref={setNodeRef} className={`${className}${isDragging ? ' sortable-dragging' : ''}`} style={{ transform: CSS.Transform.toString(transform), transition }}>
-      {children(solo ? null : handle)}
+      {children(solo ? <HandleSpacer /> : handle)}
     </div>
   )
 }
