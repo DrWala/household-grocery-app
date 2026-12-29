@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { fuzzyFilter } from '../../shared/fuzzy'
 import { CommitInput } from '../components/CommitInput'
 import { addEntry, addNewItemToList, editEntry, moveToList, removeEntry } from '../data/entries'
@@ -22,6 +22,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const placeId = picked ?? given ?? (places.length === 1 ? places[0].id : undefined)
   const fromHome = !given
   const [q, setQ] = useState('')
+  const creating = useRef(false)
   const [scope, setScope] = useState<'place' | 'all'>('place')
   const [justAdded, setJustAdded] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -63,10 +64,16 @@ export function Need({ placeId: given }: { placeId?: string }) {
     setJustAdded(itemId)
     return run(() => addEntry(c, { itemId, placeId, shopId: shopFor(itemId), quantity: '' }))
   }
-  const create = () => run(async () => {
-    const { itemId } = await addNewItemToList(c, { name: q, categoryId: null, placeId, shopId: shop || null, quantity: '' })
-    setJustAdded(itemId)
-  })
+  const create = async () => {
+    if (creating.current) return
+    creating.current = true
+    try {
+      await run(async () => {
+        const { itemId } = await addNewItemToList(c, { name: q, categoryId: null, placeId, shopId: shop || null, quantity: '' })
+        setJustAdded(itemId)
+      })
+    } finally { creating.current = false }
+  }
 
   return (
     <>
@@ -103,7 +110,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
           </div>
         )
       })}
-      {q.trim() && (
+      {q.trim() && !items.some((i) => nameOf(i).trim().toLowerCase() === q.trim().toLowerCase()) && (
         <button className="card row-btn" onClick={() => void create()}>
           <span className="grow"><b>Create "{q.trim()}"</b><span className="muted block">Not in the inventory yet. Adds it to this list.</span></span>
         </button>

@@ -175,3 +175,18 @@ describe('feedback when a box is saved', () => {
     expect(await screen.findByText('Saved')).toBeTruthy()
   })
 })
+
+describe('an item linked under two shops of one place', () => {
+  it('shows as added under both headings once added under one, and never makes a second entry', async () => {
+    const place = await addPlace(ctx(), 'Singapore')
+    const s1 = await addShop(ctx(), place, 'Avighna', ''); const s2 = await addShop(ctx(), place, 'NTUC', '')
+    await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: s1 }, { placeId: place, shopId: s2 }] })
+    view(place)
+    const rows = await screen.findAllByRole('button', { name: /^Milk/ })
+    expect(rows).toHaveLength(2)
+    fireEvent.click(rows[0])
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Milk/ }).map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true']))
+    expect((await db.entries.toArray()).filter((e) => e.status === 'to_buy')).toHaveLength(1)
+  })
+})
+

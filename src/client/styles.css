@@ -99,3 +99,4 @@ label { display: block; font-weight: 600; margin: 12px 0 0; font-size: 16px; } l
 .pick-chip input:checked + span { background: var(--brand); border-color: var(--brand); color: var(--brand-text); }
 .pick-chip input:focus-visible + span { outline: 3px solid var(--brand); outline-offset: 2px; }
 .sheet-actions { position: sticky; bottom: 0; margin-top: 10px; background: var(--bg); border-top: 1px solid var(--line); padding: 10px 0 calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
+.check-row.inner { border-bottom: 0; }

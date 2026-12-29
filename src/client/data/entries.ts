@@ -57,9 +57,9 @@ async function newEntryOps(c: DataCtx, input: EntryInput): Promise<{ id: string;
 /** Puts an item on a place's list. Quantity may be blank. Links the item to the place if it was not already. */
 export function addEntry(c: DataCtx, input: EntryInput): Promise<string> {
   return serial(`add:${c.householdId}:${input.itemId}:${input.placeId}:${input.shopId ?? ''}`, async () => {
-    // Already waiting on that list (a double tap, or "Put back" pressed twice): that entry is the answer.
+    // Already waiting on that list, under any shop (a double tap, "Put back" pressed twice, or the item listed under two shops): that entry is the answer.
     const open = (await c.db.entries.where('household_id').equals(c.householdId).toArray())
-      .find((e) => e.deleted_at === null && e.status === 'to_buy' && e.item_id === input.itemId && e.place_id === input.placeId && ((e.shop_id as string) || null) === input.shopId)
+      .find((e) => e.deleted_at === null && e.status === 'to_buy' && e.item_id === input.itemId && e.place_id === input.placeId)
     if (open) return open.id
     const { id, ops } = await newEntryOps(c, input)
     await send(c, ops)
@@ -160,8 +160,13 @@ export async function finishShopping(c: DataCtx, plan: FinishPlan): Promise<{ cl
     const e = await c.db.entries.get(id)
     if (!live(e, c) || e.status !== 'in_basket') continue
     unbought.add(id)
-    for (const t of await validTicks(c, id)) ops.push(upsert('ticks', t.id, { unticked_at: at }))
-    if (!plan.remove.includes(id)) ops.push(upsert('entries', id, { status: 'to_buy' }))
+    const valid = await validTicks(c, id)
+    const mine = valid.filter((t) => t.user_id === c.userId)
+    for (const t of mine) ops.push(upsert('ticks', t.id, { unticked_at: at }))
+    // Someone else also ticked it: they did buy it, so it stays in the basket for them.
+    const othersLeft = valid.length > mine.length
+    if (plan.remove.includes(id)) continue
+    if (!othersLeft) ops.push(upsert('entries', id, { status: 'to_buy' }))
   }
   for (const id of plan.remove) {
     const e = await c.db.entries.get(id)

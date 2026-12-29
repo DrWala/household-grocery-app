@@ -102,7 +102,9 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
 
   const nameValue = nameText ?? (existing ? name(existing) : '')
   const noteValue = noteText ?? ((existing?.note as string | undefined) ?? '')
-  const categoryValue = category !== undefined ? category : ((existing?.category_id as string | null | undefined) ?? null)
+  const rawCategory = category !== undefined ? category : ((existing?.category_id as string | null | undefined) ?? null)
+  // A remembered or stored category that has since been deleted counts as none.
+  const categoryValue = rawCategory && categories.some((c) => c.id === rawCategory) ? rawCategory : null
   // A link is a place plus a shop ('' means any shop). Keys look like "placeId|shopId".
   const keyOf = (placeId: string, shopId: string) => `${placeId}|${shopId}`
   const linked = (placeId: string, shopId = '') => (id ? sources.some((s) => s.item_id === id && s.place_id === placeId && ((s.shop_id as string) || '') === shopId) : false)
@@ -114,7 +116,9 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
   const createItem = () => addItem(ctx, { name: nameValue, categoryId: categoryValue, note: noteValue, sources: ticked.map((l) => ({ placeId: l.placeId, shopId: l.shopId || null })) })
 
   // Save, keep the sheet open and start the next item from the same places, shops and category.
-  const saveAndAddAnother = async () => {
+  const busy = useRef(false)
+  const once = async (fn: () => Promise<void>) => { if (busy.current) return; busy.current = true; try { await fn() } finally { busy.current = false } }
+  const saveAndAddAnother = () => once(async () => {
     try {
       const added = nameValue.trim()
       await createItem()
@@ -125,10 +129,10 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
       if (e instanceof ValidationError) setError(e.message)
       else throw e
     }
-  }
+  })
 
   const similar = !id && nameValue.trim().length >= 3 ? fuzzyFilter(items.filter((i) => i.hidden_at === null), name, nameValue).slice(0, 3) : []
-  const showMore = !!id || more || categoryValue !== null || noteValue !== ''
+  const showMore = !!id || more || noteValue !== ''
 
   const makeCategory = async () => {
     try {
@@ -140,7 +144,7 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
     }
   }
 
-  const save = async () => {
+  const save = () => once(async () => {
     try {
       if (!id) {
         await createItem()
@@ -162,7 +166,7 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
       if (e instanceof ValidationError) setError(e.message)
       else throw e
     }
-  }
+  })
 
   return (
     <Sheet title={id ? 'Edit item' : 'New item'} onClose={onClose} actions={<>
@@ -174,6 +178,19 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
         <div className="notice" role="status">
           <span>Already in your inventory:</span>
           {similar.map((i) => <button key={i.id} className="btn small" aria-label={`Open ${name(i)}`} onClick={() => onOpen(i.id)}>{name(i)}</button>)}
+        </div>
+      )}
+      <label>Category
+        <select value={newCategory !== null ? '__new__' : (categoryValue ?? '')} onChange={(e) => { if (e.target.value === '__new__') setNewCategory(''); else { setNewCategory(null); setCategory(e.target.value || null) } }}>
+          <option value="">None</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{name(c)}</option>)}
+          <option value="__new__">New category…</option>
+        </select>
+      </label>
+      {newCategory !== null && (
+        <div className="inline">
+          <input aria-label="New category name" placeholder="e.g. Chilled" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+          <button className="btn small" onClick={() => void makeCategory()}>Add category</button>
         </div>
       )}
       {justAdded && <p role="status" className="saved">Added {justAdded}. Type the next name.</p>}
@@ -205,19 +222,6 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
       {!showMore && <button className="btn ghost" onClick={() => setMore(true)}>More</button>}
       {showMore && (
         <>
-          <label>Category
-            <select value={newCategory !== null ? '__new__' : (categoryValue ?? '')} onChange={(e) => { if (e.target.value === '__new__') setNewCategory(''); else { setNewCategory(null); setCategory(e.target.value || null) } }}>
-              <option value="">None</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{name(c)}</option>)}
-              <option value="__new__">New category…</option>
-            </select>
-          </label>
-          {newCategory !== null && (
-            <div className="inline">
-              <input aria-label="New category name" placeholder="e.g. Chilled" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
-              <button className="btn small" onClick={() => void makeCategory()}>Add category</button>
-            </div>
-          )}
           <label>Item note<input value={noteValue} onChange={(e) => setNoteText(e.target.value)} placeholder="Always shown on the list" /></label>
         </>
       )}

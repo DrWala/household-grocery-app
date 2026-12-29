@@ -197,3 +197,18 @@ describe('unticking on the finish screen', () => {
     expect(checkbox('Item 0').checked).toBe(false)
   })
 })
+
+describe('the Mark as bought box in Not bought', () => {
+  it('is part of a whole row you can tap, not a bare small checkbox', async () => {
+    const { place, entries } = await tenOnNtuc()
+    await tick(ctx(), entries[0])
+    wrap(<Finish placeId={place} />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Item 0/ }))
+    const box = await screen.findByRole('checkbox', { name: 'Mark Item 0 as bought' })
+    const row = box.closest('label')
+    expect(row).not.toBeNull()
+    expect(row!.textContent).toContain('Item 0')
+    expect(row!.classList.contains('check-row')).toBe(true)
+  })
+})
+

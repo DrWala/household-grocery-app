@@ -73,10 +73,14 @@ export function Finish({ placeId }: { placeId: string }) {
       {notBought.length === 0 && <p className="empty">Everything on the list was ticked.</p>}
       {notBought.map((e) => (
         <div key={e.entry.id} className="check-row col">
-          <span className="grow">
-            {leftOut.includes(e) && <input type="checkbox" checked={false} aria-label={`Mark ${e.item.name as string} as bought`} onChange={() => toggle(e.entry.id)} />}{' '}
-            <span className="name">{e.item.name as string}{e.quantity && <span className="qty"> · {e.quantity}</span>}</span>
-          </span>
+          {leftOut.includes(e) ? (
+            <label className="check-row inner">
+              <input type="checkbox" checked={false} aria-label={`Mark ${e.item.name as string} as bought`} onChange={() => toggle(e.entry.id)} />
+              <span className="name">{e.item.name as string}{e.quantity && <span className="qty"> · {e.quantity}</span>}</span>
+            </label>
+          ) : (
+            <span className="grow"><span className="name">{e.item.name as string}{e.quantity && <span className="qty"> · {e.quantity}</span>}</span></span>
+          )}
           <select aria-label={`What to do with ${e.item.name as string}`} value={plan[e.entry.id] ?? 'keep'} onChange={(x) => setPlan((p) => ({ ...p, [e.entry.id]: x.target.value }))}>
             <option value="keep">Keep on this list</option>
             <option value="remove">Remove from list</option>

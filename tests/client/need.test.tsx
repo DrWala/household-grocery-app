@@ -277,3 +277,19 @@ describe('choosing the shop within a place', () => {
     expect((await open())[0]).toMatchObject({ place_id: sg, shop_id: ntuc })
   })
 })
+
+describe('double taps on Create', () => {
+  it('make one item and one entry, and the Create card goes away once it is made', async () => {
+    const { ntuc } = await setup()
+    view(ntuc)
+    search('Tofu')
+    const create = await screen.findByRole('button', { name: /Create "Tofu"/ })
+    fireEvent.click(create); fireEvent.click(create)
+    await screen.findByLabelText('Quantity for Tofu')
+    await new Promise((r) => setTimeout(r, 100))
+    expect((await db.items.toArray()).filter((i) => i.name === 'Tofu')).toHaveLength(1)
+    expect(await open()).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: /Create "Tofu"/ })).toBeNull()
+  })
+})
+

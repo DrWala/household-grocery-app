@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
-import { addCategory, addPlace, hidePlace, addShop } from '../../src/client/data/places'
+import { addCategory, addPlace, deleteCategory, hidePlace, addShop } from '../../src/client/data/places'
 import { addItem, editItem, hideItem, linkSource, unlinkSource } from '../../src/client/data/items'
 import { GroceryDb } from '../../src/client/db/db'
 import { countPending, peekBatch } from '../../src/client/db/outbox'
@@ -291,16 +291,15 @@ describe('adding items to the inventory', () => {
     return { sg, avighna, ntuc, dairy: await addCategory(ctx(), 'Dairy') }
   }
 
-  it('asks for the name and where it is bought first, with category and note under "More"', async () => {
+  it('asks for the name, category and where it is bought up front, with only the note under "More"', async () => {
     await singapore()
     view(<Inventory />)
     const sheet = await openNew()
     expect(within(sheet).getByLabelText('Name')).toBeTruthy()
     expect(await within(sheet).findByLabelText('Shop: Avighna')).toBeTruthy()
-    expect(within(sheet).queryByLabelText('Category')).toBeNull()
+    expect(within(sheet).getByLabelText('Category')).toBeTruthy()
     expect(within(sheet).queryByLabelText('Item note')).toBeNull()
     fireEvent.click(within(sheet).getByRole('button', { name: 'More' }))
-    expect(within(sheet).getByLabelText('Category')).toBeTruthy()
     expect(within(sheet).getByLabelText('Item note')).toBeTruthy()
   })
 
@@ -491,6 +490,64 @@ describe('the item sheet on a phone with a long form', () => {
     expect(rule('.sheet')).toMatch(/max-height:\s*100dvh/)
     expect(rule('.sheet-actions')).toMatch(/position:\s*sticky/)
     expect(rule('.sheet-actions')).toMatch(/bottom:\s*0/)
+  })
+})
+
+describe('a category that was deleted', () => {
+  it('addItem stores no category when the one given is gone, and queues only changes the server accepts', async () => {
+    const dairy = await addCategory(ctx(), 'Dairy')
+    await deleteCategory(ctx(), dairy)
+    const id = await addItem(ctx(), { name: 'Tofu', categoryId: dairy, note: '', sources: [] })
+    expect((await db.items.get(id))!.category_id).toBeNull()
+  })
+
+  it('the next new item does not start from a remembered category that has since been deleted', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    const chilled = await addCategory(ctx(), 'Chilled')
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    let sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Tofu' } })
+    fireEvent.click(await within(sheet).findByLabelText('Singapore', { exact: true }))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'More' }))
+    fireEvent.change(within(sheet).getByLabelText('Category'), { target: { value: chilled } })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await deleteCategory(ctx(), chilled)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Miso' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(async () => expect((await db.items.toArray()).map((i) => i.name).sort()).toEqual(['Miso', 'Tofu']))
+    expect((await db.items.toArray()).find((i) => i.name === 'Miso')!.category_id).toBeNull()
+    expect(sg).toBeTruthy()
+  })
+})
+
+describe('double taps in the item sheet', () => {
+  it('"Save and add another" pressed twice quickly makes one item', async () => {
+    await addPlace(ctx(), 'Singapore')
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Cheese' } })
+    const again = within(sheet).getByRole('button', { name: 'Save and add another' })
+    fireEvent.click(again); fireEvent.click(again)
+    await waitFor(async () => expect(await db.items.count()).toBeGreaterThan(0))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(await db.items.count()).toBe(1)
+  })
+
+  it('Save pressed twice quickly makes one item', async () => {
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Cheese' } })
+    const save = within(sheet).getByRole('button', { name: /^save$/i })
+    fireEvent.click(save); fireEvent.click(save)
+    await waitFor(async () => expect(await db.items.count()).toBeGreaterThan(0))
+    await new Promise((r) => setTimeout(r, 100))
+    expect(await db.items.count()).toBe(1)
   })
 })
 

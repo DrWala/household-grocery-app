@@ -165,9 +165,10 @@ describe('moving categories and shops', () => {
   it('moves a shop within a place', async () => {
     const place = await addPlace(ctx(), 'Malaysia')
     const giant = await addShop(ctx(), place, 'Giant', ''); const watsons = await addShop(ctx(), place, 'Watsons', '')
-    const item = await addItem(ctx(), { name: 'Soap', categoryId: null, note: '', sources: [{ placeId: place, shopId: watsons }, { placeId: place, shopId: giant }] })
-    await addEntry(ctx(), { itemId: item, placeId: place, shopId: watsons, quantity: '' })
-    await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    const soap = await addItem(ctx(), { name: 'Soap', categoryId: null, note: '', sources: [{ placeId: place, shopId: watsons }] })
+    const comb = await addItem(ctx(), { name: 'Comb', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }] })
+    await addEntry(ctx(), { itemId: soap, placeId: place, shopId: watsons, quantity: '' })
+    await addEntry(ctx(), { itemId: comb, placeId: place, shopId: giant, quantity: '' })
     const shops = async () => (await loadPlaceList(db, 'h1', place, new Map())).toBuy.map((s) => s.shopName)
     expect(await shops()).toEqual(['Giant', 'Watsons'])
     await moveShop(ctx(), place, watsons, [giant, watsons], 'up')

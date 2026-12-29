@@ -11,6 +11,13 @@ export type SourceInput = { placeId: string; shopId: string | null }
 
 const send = (c: DataCtx, ops: Op[]) => mutate(c.db, c.householdId, c.userId, ops)
 
+/** A category that is gone counts as no category, so the server never sees a reference to something deleted. */
+async function liveCategory(c: DataCtx, id: string | null): Promise<string | null> {
+  if (!id) return null
+  const cat = await c.db.categories.get(id)
+  return cat && cat.household_id === c.householdId && cat.deleted_at === null ? id : null
+}
+
 async function livePlace(c: DataCtx, placeId: string, shopId: string | null) {
   const place = await c.db.places.get(placeId)
   if (!place || place.household_id !== c.householdId || place.deleted_at !== null) throw new ValidationError('That place is not there any more.')
@@ -36,6 +43,7 @@ const sourceOp = (itemId: string, s: SourceInput, position = 'a'): Op =>
 export async function addItem(c: DataCtx, input: { name: string; categoryId: string | null; note: string; sources: SourceInput[] }): Promise<string> {
   const name = cleanName(input.name)
   for (const s of input.sources) await livePlace(c, s.placeId, s.shopId)
+  const categoryId = await liveCategory(c, input.categoryId)
   const id = newId()
   const sources: Op[] = []
   const taken = new Map<string, string[]>()
@@ -46,7 +54,7 @@ export async function addItem(c: DataCtx, input: { name: string; categoryId: str
     sources.push(sourceOp(id, s, position))
   }
   await send(c, [
-    upsert('items', id, { name, category_id: input.categoryId, note: input.note.trim().slice(0, 500), at_home: '', at_home_updated_at: null, hidden_at: null }),
+    upsert('items', id, { name, category_id: categoryId, note: input.note.trim().slice(0, 500), at_home: '', at_home_updated_at: null, hidden_at: null }),
     ...sources,
   ])
   return id
@@ -55,7 +63,7 @@ export async function addItem(c: DataCtx, input: { name: string; categoryId: str
 export async function editItem(c: DataCtx, id: string, patch: { name?: string; categoryId?: string | null; note?: string }): Promise<void> {
   const fields: Record<string, string | null> = {}
   if (patch.name !== undefined) fields.name = cleanName(patch.name)
-  if (patch.categoryId !== undefined) fields.category_id = patch.categoryId
+  if (patch.categoryId !== undefined) fields.category_id = await liveCategory(c, patch.categoryId)
   if (patch.note !== undefined) fields.note = patch.note.trim().slice(0, 500)
   await send(c, [upsert('items', id, fields)])
 }

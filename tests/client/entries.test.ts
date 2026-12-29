@@ -360,3 +360,36 @@ describe('finishing: entries that were ticked but not bought', () => {
     for (const e of await peekBatch(db, 'h1', 200)) expect(validateOp(e.op, 'u1')).toMatchObject({ ok: true })
   })
 })
+
+describe('one waiting entry per item per list, whatever the shop', () => {
+  it('adding an item that is already waiting on that list under another shop returns the existing entry', async () => {
+    const place = await addPlace(ctx(), 'Singapore')
+    const s1 = await addShop(ctx(), place, 'Avighna', ''); const s2 = await addShop(ctx(), place, 'NTUC', '')
+    const milk = await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: s1 }, { placeId: place, shopId: s2 }] })
+    const first = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: s1, quantity: '' })
+    const second = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: s2, quantity: '' })
+    expect(second).toBe(first)
+    expect((await entries()).filter((e) => e.status === 'to_buy')).toHaveLength(1)
+  })
+
+  it('an entry with no shop and a request for a shop are the same list entry too', async () => {
+    const place = await addPlace(ctx(), 'Singapore')
+    const s1 = await addShop(ctx(), place, 'Avighna', '')
+    const milk = await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }, { placeId: place, shopId: s1 }] })
+    const first = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '' })
+    expect(await addEntry(ctx(), { itemId: milk, placeId: place, shopId: s1, quantity: '' })).toBe(first)
+  })
+})
+
+describe('finishing: un-buying when someone else ticked the same entry too', () => {
+  it('ends only my tick and leaves the entry in the basket with the other person\'s tick', async () => {
+    const { place, milk } = await setup()
+    const e = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '1' })
+    await tick(ctx('u2'), e); await tick(ctx('u1'), e)
+    await finishShopping(ctx('u1'), { clear: [], unbuy: [e], remove: [], move: [] })
+    const valid = (await db.ticks.toArray()).filter((t) => t.entry_id === e && t.unticked_at === null)
+    expect(valid.map((t) => t.user_id)).toEqual(['u2'])
+    expect((await db.entries.get(e))!.status).toBe('in_basket')
+  })
+})
+

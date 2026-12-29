@@ -133,7 +133,7 @@ export async function loadPlanList(db: GroceryDb, householdId: string, placeId: 
       const plan: PlanItem = {
         item, sourceId: s.id,
         // A waiting entry wins over one already in the basket, so tapping removes the right one.
-        onThisList: [...open].filter((e) => e.item_id === item.id && e.place_id === placeId && ((e.shop_id as string) || null) === shopId).sort((a, b) => Number(b.status === 'to_buy') - Number(a.status === 'to_buy'))[0] ?? null,
+        onThisList: [...open].filter((e) => e.item_id === item.id && e.place_id === placeId).sort((a, b) => Number(b.status === 'to_buy') - Number(a.status === 'to_buy'))[0] ?? null,
         onOtherList: other ? { placeName: str(x.places.get(other.place_id as string)?.name), entryId: other.id } : null,
         onOtherListQuantity: other ? str(other.quantity) : '',
         lastBought: last ? { at: Number(last.cleared_at), placeName: str(x.places.get(last.place_id as string)?.name), person: memberName(names, str(lastTick?.user_id) || str(last.cleared_by)) } : null,
