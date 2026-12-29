@@ -5,7 +5,7 @@ import type { GroceryDb } from './db'
 import { emitLocalChange } from './changes'
 import { enqueue } from './outbox'
 
-const SYNCED = ['places', 'shops', 'categories', 'items', 'sources'] as const
+import { SYNCED_TABLES as SYNCED } from '../../shared/sync/types'
 
 /**
  * Every change a person makes goes through here: one transaction updates the local rows (so the screen

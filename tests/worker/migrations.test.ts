@@ -80,3 +80,35 @@ describe('seedAccounts', () => {
     expect(u!.n).toBe(4)
   })
 })
+
+describe('entries, ticks and category positions migration', () => {
+  const NEW: Record<string, string[]> = {
+    entries: ['item_id', 'place_id', 'shop_id', 'quantity', 'note', 'status', 'added_by', 'cleared_at', 'cleared_by', 'clear_reason'],
+    ticks: ['entry_id', 'user_id', 'bought_note', 'ticked_at', 'unticked_at'],
+    category_positions: ['place_id', 'shop_id', 'category_id', 'position'],
+  }
+  const COMMON = ['id', 'household_id', 'rev', 'updated_at', 'updated_by', 'deleted_at', 'ft']
+
+  it.each(Object.entries(NEW))('%s has its columns, the common sync columns and a (household_id, rev) index', async (table, own) => {
+    const cols = (await env.DB.prepare(`PRAGMA table_info(${table})`).all<{ name: string }>()).results.map((c) => c.name)
+    for (const c of [...COMMON, ...own]) expect(cols, `${table}.${c}`).toContain(c)
+    const idx = (await env.DB.prepare(`PRAGMA index_list(${table})`).all<{ name: string }>()).results
+    const found = await Promise.all(idx.map(async (i) => (await env.DB.prepare(`PRAGMA index_info(${i.name})`).all<{ name: string }>()).results.map((c) => c.name).join(',')))
+    expect(found).toContain('household_id,rev')
+  })
+
+  it('has the extra indexes the 7-day clear and tick lookups use', async () => {
+    const has = async (table: string, cols: string) => {
+      const idx = (await env.DB.prepare(`PRAGMA index_list(${table})`).all<{ name: string }>()).results
+      const found = await Promise.all(idx.map(async (i) => (await env.DB.prepare(`PRAGMA index_info(${i.name})`).all<{ name: string }>()).results.map((c) => c.name).join(',')))
+      return found.includes(cols)
+    }
+    expect(await has('entries', 'household_id,status')).toBe(true)
+    expect(await has('ticks', 'household_id,entry_id')).toBe(true)
+  })
+
+  it('remembers when a household was last auto-cleared', async () => {
+    const cols = (await env.DB.prepare('PRAGMA table_info(households)').all<{ name: string }>()).results.map((c) => c.name)
+    expect(cols).toContain('last_autoclear_at')
+  })
+})

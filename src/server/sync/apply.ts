@@ -60,6 +60,9 @@ async function tryApply(db: D1Database, { householdId, userId, ops, now }: Args)
     const existing = rows.get(k) ?? undefined
     if (existing && existing.household_id !== householdId) { rejected.push(reject(op.id, 'bad_reference')); continue }
 
+    // Nobody ticks in someone else's name.
+    if (op.table === 'ticks' && op.kind === 'upsert' && 'user_id' in op.fields && op.fields.user_id !== userId) { rejected.push(reject(op.id, 'bad_reference')); continue }
+
     if (op.kind === 'upsert') {
       const spec = TABLE_SPECS[op.table]
       if (!existing && spec.required.some((f) => !(f in op.fields))) { rejected.push(reject(op.id, 'missing_field')); continue }

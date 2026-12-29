@@ -141,3 +141,53 @@ describe('applyOps', () => {
     expect(JSON.parse((await row('places', 'p1'))!.ft as string)).toEqual({ name: T0 + 5 })
   })
 })
+
+describe('entries and ticks', () => {
+  const setup = async () => {
+    await seedAccounts(env.DB)
+    await applyOps(env.DB, args([op('places', 'p1', { name: 'NTUC' }), op('items', 'i1', { name: 'Milk' })]))
+  }
+  const entry = (id = 'e1') => op('entries', id, { item_id: 'i1', place_id: 'p1', shop_id: '', quantity: '2', status: 'to_buy', added_by: 'u-sam' })
+
+  it('applies an entry and its tick in one batch with one rev', async () => {
+    await setup()
+    const before = await rev()
+    const tick = op('ticks', 't1', { entry_id: 'e1', user_id: 'u-sam', ticked_at: T0, unticked_at: null, bought_note: '' })
+    const res = await applyOps(env.DB, args([entry(), tick]))
+    expect(res.rejected).toEqual([])
+    expect(await rev()).toBe(before + 1)
+    expect(await row('entries', 'e1')).toMatchObject({ item_id: 'i1', status: 'to_buy' })
+    expect(await row('ticks', 't1')).toMatchObject({ entry_id: 'e1', user_id: 'u-sam' })
+  })
+
+  it('rejects an entry for an item of another household', async () => {
+    await setup()
+    await applyOps(env.DB, args([op('items', 'i-flat', { name: 'Flat milk' })], { householdId: 'h-flat', userId: 'u-alex' }))
+    const bad = op('entries', 'e2', { item_id: 'i-flat', place_id: 'p1', shop_id: '', quantity: '', status: 'to_buy' })
+    const res = await applyOps(env.DB, args([bad]))
+    expect(res.rejected[0].reason).toBe('bad_reference')
+    expect(await row('entries', 'e2')).toBeNull()
+  })
+
+  it('rejects a tick made in someone else\'s name', async () => {
+    await setup()
+    await applyOps(env.DB, args([entry()]))
+    const fake = op('ticks', 't2', { entry_id: 'e1', user_id: 'u-dad', ticked_at: T0, unticked_at: null, bought_note: '' })
+    const res = await applyOps(env.DB, args([fake], { userId: 'u-sam' }))
+    expect(res.rejected[0].reason).toBe('bad_reference')
+    expect(await row('ticks', 't2')).toBeNull()
+  })
+
+  it('rejects a tick for an entry that does not exist, and a category position for a missing category', async () => {
+    await setup()
+    const t = op('ticks', 't3', { entry_id: 'nope', user_id: 'u-sam', ticked_at: T0, unticked_at: null, bought_note: '' })
+    const c = op('category_positions', 'p1|none|nope', { place_id: 'p1', shop_id: '', category_id: 'nope', position: 'a' })
+    expect((await applyOps(env.DB, args([t, c]))).rejected.map((r) => r.reason)).toEqual(['bad_reference', 'bad_reference'])
+  })
+
+  it('needs a status when an entry is created', async () => {
+    await setup()
+    const noStatus = op('entries', 'e3', { item_id: 'i1', place_id: 'p1' })
+    expect((await applyOps(env.DB, args([noStatus]))).rejected[0].reason).toBe('missing_field')
+  })
+})
