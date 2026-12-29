@@ -165,7 +165,10 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
   }
 
   return (
-    <Sheet title={id ? 'Edit item' : 'New item'} onClose={onClose}>
+    <Sheet title={id ? 'Edit item' : 'New item'} onClose={onClose} actions={<>
+      {!id && <button className="btn primary" onClick={() => void saveAndAddAnother()}>Save and add another</button>}
+      <button className={'btn' + (id ? ' primary' : '')} onClick={() => void save()}>Save</button>
+    </>}>
       <label>Name<input ref={nameBox} autoFocus value={nameValue} onChange={(e) => { setNameText(e.target.value); setJustAdded('') }} /></label>
       {similar.length > 0 && (
         <div className="notice" role="status">
@@ -198,7 +201,7 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
           </div>
         )
       })}
-      <p className="muted">Tap "Any shop" for anywhere in that place, or tap particular shops instead. Adding a place here never puts the item on a list. Only a person does that.</p>
+      <p className="muted">"Any shop" means anywhere in that place. This never puts the item on a list.</p>
       {!showMore && <button className="btn ghost" onClick={() => setMore(true)}>More</button>}
       {showMore && (
         <>
@@ -219,8 +222,6 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
         </>
       )}
       {error && <p role="alert" className="error">{error}</p>}
-      {!id && <button className="btn primary" onClick={() => void saveAndAddAnother()}>Save and add another</button>}
-      <button className={'btn' + (id ? ' primary' : '')} onClick={() => void save()}>Save</button>
       {id && !hiding && <button className="btn danger" onClick={async () => { const r = await canHide(ctx, 'item', id); setHiding({ blocked: r.ok ? null : r.message }) }}>Hide this item</button>}
       {id && hiding && (
         <div className="notice" role="group" aria-label="Hide this item">

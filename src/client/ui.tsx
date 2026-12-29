@@ -1,7 +1,8 @@
 import { useEffect, type ReactNode } from 'react'
 import { back } from './router'
 
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** A bottom sheet. `actions` stay pinned to its bottom edge while the rest scrolls, so the buttons are never out of reach. */
+export function Sheet({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', k)
@@ -15,6 +16,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
           <button className="btn small" onClick={onClose}>Close</button>
         </div>
         {children}
+        {actions && <div className="sheet-actions">{actions}</div>}
       </div>
     </div>
   )

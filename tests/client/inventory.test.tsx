@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
@@ -467,6 +468,29 @@ describe('save buttons in the item sheet', () => {
     const sheet = await screen.findByRole('dialog', { name: /edit item/i })
     expect(within(sheet).getByRole('button', { name: /^save$/i }).classList.contains('primary')).toBe(true)
     expect(within(sheet).queryByRole('button', { name: 'Save and add another' })).toBeNull()
+  })
+})
+
+describe('the item sheet on a phone with a long form', () => {
+  it('keeps Save and Save and add another in a pinned actions area, outside the scrolling form', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    for (const shop of ['Avighna', 'NTUC', 'Wet Market']) await addShop(ctx(), sg, shop, '')
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    const actions = sheet.querySelector('.sheet-actions') as HTMLElement
+    expect(actions).not.toBeNull()
+    expect(within(actions).getByRole('button', { name: /^save$/i })).toBeTruthy()
+    expect(within(actions).getByRole('button', { name: 'Save and add another' })).toBeTruthy()
+    expect(sheet.lastElementChild).toBe(actions)
+  })
+
+  it('can grow to the full height of the screen, with the actions stuck to its bottom edge', () => {
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const rule = (sel: string) => css.match(new RegExp(`${sel.replace('.', '\\.')}\\s*\\{[^}]*\\}`))?.[0] ?? ''
+    expect(rule('.sheet')).toMatch(/max-height:\s*100dvh/)
+    expect(rule('.sheet-actions')).toMatch(/position:\s*sticky/)
+    expect(rule('.sheet-actions')).toMatch(/bottom:\s*0/)
   })
 })
 
