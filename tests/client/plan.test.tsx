@@ -110,3 +110,22 @@ describe('at home quantity', () => {
     expect(await screen.findByText(/updated just now/i)).toBeTruthy()
   })
 })
+
+describe('typing while names refresh', () => {
+  it('keeps what is being typed when the saved member list is refreshed in the background', async () => {
+    const { ntuc, apples } = await setup()
+    await setShowAtHome(ctx(), ntuc, true)
+    view(ntuc)
+    const box = (await screen.findAllByLabelText(/at home quantity/i))[0]
+    await new Promise((r) => setTimeout(r, 50)) // let the first paint settle
+    fireEvent.focus(box)
+    fireEvent.change(box, { target: { value: '3 bags' } })
+    await db.meta.put({ key: 'members:h1', value: [{ id: 'u1', name: 'Sam' }, { id: 'u2', name: 'Dad' }, { id: 'u3', name: 'Mum' }] })
+    await new Promise((r) => setTimeout(r, 100))
+    const same = (await screen.findAllByLabelText(/at home quantity/i))[0]
+    expect(same).toBe(box) // the box was not thrown away and rebuilt
+    expect((same as HTMLInputElement).value).toBe('3 bags')
+    fireEvent.blur(same)
+    await waitFor(async () => expect((await db.items.get(apples))!.at_home).toBe('3 bags'))
+  })
+})
