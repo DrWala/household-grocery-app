@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
-import { addPlace, hidePlace, addShop } from '../../src/client/data/places'
+import { addCategory, addPlace, hidePlace, addShop } from '../../src/client/data/places'
 import { addItem, editItem, hideItem, linkSource, unlinkSource } from '../../src/client/data/items'
 import { GroceryDb } from '../../src/client/db/db'
 import { countPending, peekBatch } from '../../src/client/db/outbox'
@@ -111,8 +111,8 @@ describe('Inventory screen', () => {
     view(<Inventory />)
     fireEvent.click(await screen.findByRole('button', { name: /by place/i }))
     const heading = await screen.findByRole('heading', { name: 'India' })
-    expect(heading.parentElement!.textContent).toContain('Atta')
-    expect(heading.parentElement!.textContent).not.toContain('Milk powder')
+    expect(heading.closest('section')!.textContent).toContain('Atta')
+    expect(heading.closest('section')!.textContent).not.toContain('Milk powder')
   })
 
   it('adds an item with the places it can be bought at', async () => {
@@ -273,5 +273,149 @@ describe('place and shop boxes in the item sheet', () => {
     fireEvent.click(await screen.findByRole('button', { name: /add item/i }))
     await screen.findByLabelText('Shop: Giant')
     expect(screen.queryByText(/only this shop/i)).toBeNull()
+  })
+})
+
+
+describe('adding items to the inventory', () => {
+  const openNew = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    return await screen.findByRole('dialog', { name: /new item/i })
+  }
+  const nameIn = (sheet: HTMLElement, text: string) => fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: text } })
+
+  async function singapore() {
+    const sg = await addPlace(ctx(), 'Singapore')
+    const avighna = await addShop(ctx(), sg, 'Avighna', ''); const ntuc = await addShop(ctx(), sg, 'NTUC', '')
+    return { sg, avighna, ntuc, dairy: await addCategory(ctx(), 'Dairy') }
+  }
+
+  it('asks for the name and where it is bought first, with category and note under "More"', async () => {
+    await singapore()
+    view(<Inventory />)
+    const sheet = await openNew()
+    expect(within(sheet).getByLabelText('Name')).toBeTruthy()
+    expect(await within(sheet).findByLabelText('Shop: Avighna')).toBeTruthy()
+    expect(within(sheet).queryByLabelText('Category')).toBeNull()
+    expect(within(sheet).queryByLabelText('Item note')).toBeNull()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'More' }))
+    expect(within(sheet).getByLabelText('Category')).toBeTruthy()
+    expect(within(sheet).getByLabelText('Item note')).toBeTruthy()
+  })
+
+  it('shows every field when editing an existing item', async () => {
+    const { sg } = await singapore()
+    await addItem(ctx(), { name: 'Milk', categoryId: null, note: 'x', sources: [{ placeId: sg, shopId: null }] })
+    view(<Inventory />)
+    fireEvent.click(await screen.findByText('Milk'))
+    const sheet = await screen.findByRole('dialog', { name: /edit item/i })
+    expect(within(sheet).getByLabelText('Category')).toBeTruthy()
+    expect(within(sheet).getByLabelText('Item note')).toBeTruthy()
+  })
+
+  it('"Save and add another" keeps the sheet open, clears the name and keeps places, shops and category', async () => {
+    const { sg, avighna, dairy } = await singapore()
+    view(<Inventory />)
+    const sheet = await openNew()
+    nameIn(sheet, 'Cheese')
+    fireEvent.click(await within(sheet).findByLabelText('Shop: Avighna'))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'More' }))
+    fireEvent.change(within(sheet).getByLabelText('Category'), { target: { value: dairy } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save and add another' }))
+    await waitFor(async () => expect(await db.items.count()).toBe(1))
+    expect((within(sheet).getByLabelText('Name') as HTMLInputElement).value).toBe('')
+    expect((within(sheet).getByLabelText('Shop: Avighna') as HTMLInputElement).checked).toBe(true)
+    expect((within(sheet).getByLabelText('Category') as HTMLSelectElement).value).toBe(dairy)
+    expect(await within(sheet).findByText(/Added Cheese/)).toBeTruthy()
+    nameIn(sheet, 'Yoghurt')
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(async () => expect(await db.items.count()).toBe(2))
+    const items = await db.items.toArray()
+    expect(items.map((i) => i.category_id)).toEqual([dairy, dairy])
+    const sources = await db.sources.toArray()
+    expect(sources.map((s) => [s.place_id, s.shop_id])).toEqual([[sg, avighna], [sg, avighna]])
+  })
+
+  it('opens the next time with the places and category used last', async () => {
+    const { avighna, dairy } = await singapore()
+    view(<Inventory />)
+    let sheet = await openNew()
+    nameIn(sheet, 'Cheese')
+    fireEvent.click(await within(sheet).findByLabelText('Shop: Avighna'))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'More' }))
+    fireEvent.change(within(sheet).getByLabelText('Category'), { target: { value: dairy } })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    sheet = await openNew()
+    expect((await within(sheet).findByLabelText('Shop: Avighna') as HTMLInputElement).checked).toBe(true)
+    expect((within(sheet).getByLabelText('Category') as HTMLSelectElement).value).toBe(dairy)
+    expect(avighna).toBeTruthy()
+  })
+
+  it('a category heading has its own add button that starts with that category', async () => {
+    const { dairy } = await singapore()
+    await addItem(ctx(), { name: 'Milk', categoryId: dairy, note: '', sources: [] })
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item to Dairy' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    await waitFor(() => expect((within(sheet).getByLabelText('Category') as HTMLSelectElement).value).toBe(dairy))
+  })
+
+  it('in the by-place view a place heading starts with that place ticked', async () => {
+    const { sg } = await singapore()
+    await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: sg, shopId: null }] })
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: /by place/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item to Singapore' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    await waitFor(() => expect((within(sheet).getByLabelText('Singapore') as HTMLInputElement).checked).toBe(true))
+  })
+
+  it('offers to add what was searched for when nothing matches, with the name filled in', async () => {
+    await singapore()
+    view(<Inventory />)
+    fireEvent.change(await screen.findByLabelText('Search the inventory'), { target: { value: 'Tofu' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Add "Tofu" as a new item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    expect((within(sheet).getByLabelText('Name') as HTMLInputElement).value).toBe('Tofu')
+  })
+
+  it('creates a category from the category choice and selects it', async () => {
+    await singapore()
+    view(<Inventory />)
+    const sheet = await openNew()
+    nameIn(sheet, 'Tofu')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'More' }))
+    fireEvent.change(within(sheet).getByLabelText('Category'), { target: { value: '__new__' } })
+    fireEvent.change(within(sheet).getByLabelText('New category name'), { target: { value: 'Chilled' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add category' }))
+    await waitFor(async () => expect((await db.categories.toArray()).map((c) => c.name)).toContain('Chilled'))
+    const chilled = (await db.categories.toArray()).find((c) => c.name === 'Chilled')!
+    await waitFor(() => expect((within(sheet).getByLabelText('Category') as HTMLSelectElement).value).toBe(chilled.id))
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(async () => expect((await db.items.toArray())[0].category_id).toBe(chilled.id))
+  })
+
+  it('shows similar existing items while typing, with a way to open one instead', async () => {
+    const { sg } = await singapore()
+    const milk = await addItem(ctx(), { name: 'Milk powder', categoryId: null, note: '', sources: [{ placeId: sg, shopId: null }] })
+    view(<Inventory />)
+    const sheet = await openNew()
+    nameIn(sheet, 'milk')
+    expect(await within(sheet).findByText(/already in your inventory/i)).toBeTruthy()
+    fireEvent.click(await within(sheet).findByRole('button', { name: 'Open Milk powder' }))
+    const edit = await screen.findByRole('dialog', { name: /edit item/i })
+    await waitFor(() => expect((within(edit).getByLabelText('Name') as HTMLInputElement).value).toBe('Milk powder'))
+    expect(milk).toBeTruthy()
+    expect(await db.items.count()).toBe(1)
+  })
+
+  it('shows no warning for a name that matches nothing', async () => {
+    await singapore()
+    view(<Inventory />)
+    const sheet = await openNew()
+    nameIn(sheet, 'Zebra')
+    await new Promise((r) => setTimeout(r, 50))
+    expect(within(sheet).queryByText(/already in your inventory/i)).toBeNull()
   })
 })

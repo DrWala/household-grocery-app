@@ -55,7 +55,7 @@ export async function addPlace(page: Page, name: string) {
 
 export async function addItem(page: Page, name: string, placeNames: string | string[]) {
   await openTab(page, 'Inventory')
-  await page.getByRole('button', { name: /add item/i }).click()
+  await page.getByRole('button', { name: 'Add item', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: /new item/i })
   await sheet.getByLabel('Name').fill(name)
   for (const placeName of [placeNames].flat()) await sheet.getByLabel(placeName).check()

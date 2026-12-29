@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { fuzzyFilter } from '../../shared/fuzzy'
 import type { Row } from '../../shared/sync/types'
 import { useAllShops, useCategories, useDataCtx, useItems, usePlaces, useSources } from '../data/hooks'
@@ -6,9 +6,13 @@ import { hideItemAndRemoveEntries } from '../data/entries'
 import { canHide } from '../data/guards'
 import { addItem, editItem, hideItem, linkSource, unhideItem, unlinkSource } from '../data/items'
 import { ValidationError } from '../data/ops'
+import { addCategory } from '../data/places'
 import { Sheet, Top } from '../ui'
 
 const name = (r: Row) => r.name as string
+
+/** Where a new item starts: the name (if any), its category, and the ticked place/shop links ("placeId|shopId"). */
+type Defaults = { name: string; categoryId: string | null; chosen: Record<string, boolean> }
 
 export function Inventory() {
   const items = useItems()
@@ -19,7 +23,10 @@ export function Inventory() {
   const sources = useSources()
   const [q, setQ] = useState('')
   const [by, setBy] = useState<'category' | 'place'>('category')
-  const [edit, setEdit] = useState<string | 'new' | null>(null)
+  // What the last new item used, so the next one starts from it.
+  const [remembered, setRemembered] = useState<Defaults>({ name: '', categoryId: null, chosen: {} })
+  const [sheet, setSheet] = useState<{ id: string | null; defaults: Defaults; key: number } | null>(null)
+  const openSheet = (id: string | null, over: Partial<Defaults> = {}) => setSheet((cur) => ({ id, defaults: { ...remembered, name: '', ...over }, key: (cur?.key ?? 0) + 1 }))
 
   const found = fuzzyFilter(items, name, q).sort((a, b) => (q.trim() ? 0 : name(a).localeCompare(name(b), 'en')))
   const placesOf = (itemId: string) => places.filter((p) => sources.some((s) => s.item_id === itemId && s.place_id === p.id))
@@ -30,7 +37,7 @@ export function Inventory() {
 
   return (
     <>
-      <Top title="Inventory" sub={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} backLabel={null} right={<button className="btn small primary" onClick={() => setEdit('new')}>Add item</button>} />
+      <Top title="Inventory" sub={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} backLabel={null} right={<button className="btn small primary" onClick={() => openSheet(null)}>Add item</button>} />
       <input className="search" type="search" placeholder="Search the inventory" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the inventory" />
       <div className="seg" role="group" aria-label="Browse by">
         <button className={by === 'category' ? 'on' : ''} onClick={() => setBy('category')}>By category</button>
@@ -38,9 +45,13 @@ export function Inventory() {
       </div>
       {groups.filter((g) => g.items.length).map((g) => (
         <section key={g.key}>
-          <h3 className="shop-h">{g.name}</h3>
+          <div className="head-row">
+            <h3 className="shop-h">{g.name}</h3>
+            <button className="btn small ghost" aria-label={`Add item to ${g.name}`}
+              onClick={() => openSheet(null, by === 'category' ? { categoryId: g.key === 'other' ? null : g.key } : { chosen: { [`${g.key}|`]: true } })}>+ Add</button>
+          </div>
           {g.items.map((i) => (
-            <button key={i.id} className="card row-btn" onClick={() => setEdit(i.id)}>
+            <button key={i.id} className="card row-btn" onClick={() => openSheet(i.id)}>
               <span className="grow"><b>{name(i)}</b>
                 <span className="muted block">{placesOf(i.id).map(name).join(', ') || 'No places'}</span>
               </span>
@@ -59,13 +70,18 @@ export function Inventory() {
           ))}
         </section>
       )}
-      {items.length === 0 && <p className="empty">No items yet. Tap Add item to start your inventory.</p>}
-      {edit && <ItemSheet id={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
+      {q.trim() && !items.some((i) => name(i).trim().toLowerCase() === q.trim().toLowerCase()) && (
+        <button className="card row-btn" onClick={() => openSheet(null, { name: q.trim() })}>
+          <span className="grow"><b>Add "{q.trim()}" as a new item</b></span>
+        </button>
+      )}
+      {items.length === 0 && !q.trim() && <p className="empty">No items yet. Tap Add item to start your inventory.</p>}
+      {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} onClose={() => setSheet(null)} onOpen={(id) => openSheet(id)} onRemember={setRemembered} />}
     </>
   )
 }
 
-function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string | null; defaults: Defaults; onClose: () => void; onOpen: (id: string) => void; onRemember: (d: Defaults) => void }) {
   const ctx = useDataCtx()
   const items = useItems({ includeHidden: true })
   const places = usePlaces()
@@ -73,10 +89,14 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
   const sources = useSources()
   const shops = useAllShops()
   const existing = id ? items.find((i) => i.id === id) : undefined
-  const [nameText, setNameText] = useState<string | null>(null)
+  const [nameText, setNameText] = useState<string | null>(!id && defaults.name ? defaults.name : null)
   const [noteText, setNoteText] = useState<string | null>(null)
-  const [category, setCategory] = useState<string | null | undefined>(undefined)
-  const [chosen, setChosen] = useState<Record<string, boolean>>({})
+  const [category, setCategory] = useState<string | null | undefined>(!id ? defaults.categoryId : undefined)
+  const [chosen, setChosen] = useState<Record<string, boolean>>(!id ? defaults.chosen : {})
+  const [more, setMore] = useState(false)
+  const [newCategory, setNewCategory] = useState<string | null>(null)
+  const [justAdded, setJustAdded] = useState('')
+  const nameBox = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const [hiding, setHiding] = useState<null | { blocked: string | null }>(null)
 
@@ -89,13 +109,42 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
   const isOn = (placeId: string, shopId = '') => chosen[keyOf(placeId, shopId)] ?? linked(placeId, shopId)
   const links = places.flatMap((p) => ['', ...shops.filter((s) => s.place_id === p.id).map((s) => s.id)].map((shopId) => ({ placeId: p.id, shopId })))
 
+  const ticked = links.filter((l) => isOn(l.placeId, l.shopId))
+  const remember = () => onRemember({ name: '', categoryId: categoryValue, chosen: Object.fromEntries(ticked.map((l) => [keyOf(l.placeId, l.shopId), true])) })
+  const createItem = () => addItem(ctx, { name: nameValue, categoryId: categoryValue, note: noteValue, sources: ticked.map((l) => ({ placeId: l.placeId, shopId: l.shopId || null })) })
+
+  // Save, keep the sheet open and start the next item from the same places, shops and category.
+  const saveAndAddAnother = async () => {
+    try {
+      const added = nameValue.trim()
+      await createItem()
+      remember()
+      setNameText(''); setNoteText(''); setError(''); setJustAdded(added)
+      nameBox.current?.focus()
+    } catch (e) {
+      if (e instanceof ValidationError) setError(e.message)
+      else throw e
+    }
+  }
+
+  const similar = !id && nameValue.trim().length >= 3 ? fuzzyFilter(items.filter((i) => i.hidden_at === null), name, nameValue).slice(0, 3) : []
+  const showMore = !!id || more || categoryValue !== null || noteValue !== ''
+
+  const makeCategory = async () => {
+    try {
+      const cid = await addCategory(ctx, newCategory ?? '')
+      setCategory(cid); setNewCategory(null); setError('')
+    } catch (e) {
+      if (e instanceof ValidationError) setError(e.message)
+      else throw e
+    }
+  }
+
   const save = async () => {
     try {
       if (!id) {
-        await addItem(ctx, {
-          name: nameValue, categoryId: categoryValue, note: noteValue,
-          sources: links.filter((l) => isOn(l.placeId, l.shopId)).map((l) => ({ placeId: l.placeId, shopId: l.shopId || null })),
-        })
+        await createItem()
+        remember()
       } else {
         // Only what this person changed is sent, so someone else's edit to another field is never overwritten.
         const patch: { name?: string; categoryId?: string | null; note?: string } = {}
@@ -117,14 +166,14 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
 
   return (
     <Sheet title={id ? 'Edit item' : 'New item'} onClose={onClose}>
-      <label>Name<input value={nameValue} onChange={(e) => setNameText(e.target.value)} /></label>
-      <label>Category
-        <select value={categoryValue ?? ''} onChange={(e) => setCategory(e.target.value || null)}>
-          <option value="">None</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{name(c)}</option>)}
-        </select>
-      </label>
-      <label>Item note<input value={noteValue} onChange={(e) => setNoteText(e.target.value)} placeholder="Always shown on the list" /></label>
+      <label>Name<input ref={nameBox} autoFocus value={nameValue} onChange={(e) => { setNameText(e.target.value); setJustAdded('') }} /></label>
+      {similar.length > 0 && (
+        <div className="notice" role="status">
+          <span>Already in your inventory:</span>
+          {similar.map((i) => <button key={i.id} className="btn small" aria-label={`Open ${name(i)}`} onClick={() => onOpen(i.id)}>{name(i)}</button>)}
+        </div>
+      )}
+      {justAdded && <p role="status" className="saved">Added {justAdded}. Type the next name.</p>}
       <h3 className="shop-h">Can be bought at</h3>
       {places.length === 0 && <p className="muted">Add a place in Settings first.</p>}
       {places.map((p) => (
@@ -142,8 +191,28 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
         </div>
       ))}
       <p className="muted">Tick a place for any shop there, or tick particular shops instead. Adding a place here never puts the item on a list. Only a person does that.</p>
+      {!showMore && <button className="btn ghost" onClick={() => setMore(true)}>More</button>}
+      {showMore && (
+        <>
+          <label>Category
+            <select value={newCategory !== null ? '__new__' : (categoryValue ?? '')} onChange={(e) => { if (e.target.value === '__new__') setNewCategory(''); else { setNewCategory(null); setCategory(e.target.value || null) } }}>
+              <option value="">None</option>
+              {categories.map((c) => <option key={c.id} value={c.id}>{name(c)}</option>)}
+              <option value="__new__">New category…</option>
+            </select>
+          </label>
+          {newCategory !== null && (
+            <div className="inline">
+              <input aria-label="New category name" placeholder="e.g. Chilled" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+              <button className="btn small" onClick={() => void makeCategory()}>Add category</button>
+            </div>
+          )}
+          <label>Item note<input value={noteValue} onChange={(e) => setNoteText(e.target.value)} placeholder="Always shown on the list" /></label>
+        </>
+      )}
       {error && <p role="alert" className="error">{error}</p>}
       <button className="btn primary" onClick={() => void save()}>Save</button>
+      {!id && <button className="btn" onClick={() => void saveAndAddAnother()}>Save and add another</button>}
       {id && !hiding && <button className="btn danger" onClick={async () => { const r = await canHide(ctx, 'item', id); setHiding({ blocked: r.ok ? null : r.message }) }}>Hide this item</button>}
       {id && hiding && (
         <div className="notice" role="group" aria-label="Hide this item">

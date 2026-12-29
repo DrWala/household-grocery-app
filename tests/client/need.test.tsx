@@ -93,7 +93,7 @@ describe('adding in one screen', () => {
     await screen.findByLabelText('Quantity for Rice')
     fireEvent.click(row('Rice'))
     await waitFor(async () => expect(await open()).toHaveLength(0))
-    expect(screen.queryByLabelText('Quantity for Rice')).toBeNull()
+    await waitFor(() => expect(screen.queryByLabelText('Quantity for Rice')).toBeNull())
   })
 
   it('puts an item that has several places only on the list being edited', async () => {
