@@ -69,4 +69,17 @@ export async function renameCategory(c: DataCtx, id: string, rawName: string): P
   await send(c, upsert('categories', id, { name: cleanName(rawName) }))
 }
 
+const itemsUsing = async (c: DataCtx, categoryId: string) =>
+  (await c.db.items.where('household_id').equals(c.householdId).toArray()).filter((i) => i.deleted_at === null && i.category_id === categoryId)
+
+export async function categoryUseCount(c: DataCtx, categoryId: string): Promise<number> {
+  return (await itemsUsing(c, categoryId)).length
+}
+
+/** Deletes a category in one change set: its items lose the category (they show under "Other") and keep everything else. */
+export async function deleteCategory(c: DataCtx, id: string): Promise<void> {
+  const used = await itemsUsing(c, id)
+  await send(c, ...used.map((i) => upsert('items', i.id, { category_id: null })), remove('categories', id))
+}
+
 export { remove }

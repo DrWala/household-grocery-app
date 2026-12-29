@@ -103,6 +103,7 @@ describe('Settings', () => {
     const { place } = await listWith(2)
     wrap(<Settings />)
     fireEvent.click(await screen.findByRole('button', { name: /hide NTUC/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, hide it' }))
     expect((await screen.findByText('2 items are still on this list. Move or remove them first.'))).toBeTruthy()
     expect((await db.places.get(place))!.hidden_at).toBeNull()
   })

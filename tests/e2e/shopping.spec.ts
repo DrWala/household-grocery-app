@@ -38,7 +38,7 @@ test('with 10 items on NTUC and 8 ticked, finishing leaves exactly the 2 unbough
 
   await a.page.getByRole('button', { name: 'Finish shopping' }).click()
   await a.page.getByRole('button', { name: 'Clear 8 bought items' }).click()
-  await expect(a.page.getByRole('heading', { name: /shopping lists/i })).toBeVisible()
+  await expect(a.page.getByRole('heading', { name: 'Beta NTUC', level: 1 })).toBeVisible()
   await openPlace(a.page, 'Beta NTUC')
   await expect(a.page.locator('.entry')).toHaveCount(2)
   expect((await shownOrder(a.page)).sort()).toEqual(['Thing I', 'Thing J'])
@@ -86,6 +86,7 @@ test('a whole shopping trip works offline, survives closing the browser, and arr
   // Finish, then put the soap back.
   await page.getByRole('button', { name: 'Finish shopping' }).click()
   await page.getByRole('button', { name: 'Clear 3 bought items' }).click()
+  await openTab(page, 'Lists')
   await page.getByRole('button', { name: 'Recently bought' }).click()
   await expect(page.getByRole('heading', { name: /^Soap/ })).toBeVisible()
   await page.locator('.card', { hasText: 'Soap' }).getByRole('button', { name: 'Put back on list' }).click()

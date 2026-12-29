@@ -1,6 +1,7 @@
 import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
+import { addItem } from '../../src/client/data/items'
 import { addCategory, addPlace, addShop, editShop, hidePlace, hideShop, renameCategory, renamePlace, setShowAtHome, unhidePlace, ValidationError } from '../../src/client/data/places'
 import { positionAfter } from '../../src/client/data/positions'
 import { useCategories, usePlaces, useShops } from '../../src/client/data/hooks'
@@ -138,6 +139,9 @@ describe('Settings screen', () => {
     await addPlace(ctx(), 'NTUC')
     view()
     fireEvent.click(await screen.findByRole('button', { name: /hide NTUC/i }))
+    expect(await screen.findByText(/Hide NTUC\?/)).toBeTruthy()
+    expect(screen.queryByText(/hidden places/i)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, hide it' }))
     expect(await screen.findByText(/hidden places/i)).toBeTruthy()
     fireEvent.click(await screen.findByRole('button', { name: /show NTUC again/i }))
     await waitFor(() => expect(screen.queryByText(/hidden places/i)).toBeNull())
@@ -167,5 +171,19 @@ describe('shop notes in Settings', () => {
     fireEvent.change(await screen.findByLabelText('Note for shop Giant'), { target: { value: 'Use the blue card' } })
     fireEvent.blur(screen.getByLabelText('Note for shop Giant'))
     await waitFor(async () => expect((await db.shops.get(shop))!.note).toBe('Use the blue card'))
+  })
+})
+
+describe('categories', () => {
+  it('deletes a category after asking, and its items fall back to Other', async () => {
+    const dairy = await addCategory(ctx(), 'Dairy')
+    const item = await addItem(ctx(), { name: 'Milk', categoryId: dairy, note: '', sources: [] })
+    render(<Settings />, { wrapper: withSession(session()) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete category Dairy' }))
+    expect(await screen.findByText(/1 item uses it/i)).toBeTruthy()
+    expect((await db.categories.get(dairy))!.deleted_at).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete it' }))
+    await waitFor(async () => expect((await db.categories.get(dairy))!.deleted_at).not.toBeNull())
+    await waitFor(async () => expect((await db.items.get(item))!.category_id).toBeNull())
   })
 })

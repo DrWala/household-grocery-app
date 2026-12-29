@@ -19,8 +19,8 @@ export function Finish({ placeId }: { placeId: string }) {
   const [plan, setPlan] = useState<Record<string, string>>({}) // entry id -> 'keep' | 'remove' | place id
   const [error, setError] = useState<string | null>(null)
   const place = places.find((p) => p.id === placeId)
-  if (!list) return <Top title="Finish shopping" />
-  if (!place) return <Top title="List not found" />
+  if (!list) return <Top title="Finish shopping" backLabel="Lists" onBack={() => go('')} />
+  if (!place) return <Top title="List not found" backLabel="Lists" onBack={() => go('')} />
 
   const basket = list.basket
   const mine = basket.filter((e) => e.tickedById === c.userId)
@@ -37,7 +37,7 @@ export function Finish({ placeId }: { placeId: string }) {
         remove: unbought.filter((e) => plan[e.entry.id] === 'remove').map((e) => e.entry.id),
         move: unbought.filter((e) => plan[e.entry.id] && plan[e.entry.id] !== 'keep' && plan[e.entry.id] !== 'remove').map((e) => ({ id: e.entry.id, placeId: plan[e.entry.id], shopId: null })),
       })
-      go('')
+      go(`place/${placeId}`)
     } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
 
@@ -53,7 +53,7 @@ export function Finish({ placeId }: { placeId: string }) {
 
   return (
     <>
-      <Top title="Finish shopping" sub={place.name as string} />
+      <Top title="Finish shopping" sub={place.name as string} backLabel="Back" onBack={() => go(`place/${placeId}`)} />
       {error && <div className="notice" role="alert">{error}</div>}
       <h3 className="shop-h">Bought</h3>
       <h4 className="cat-h">Your ticks</h4>

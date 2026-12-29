@@ -31,6 +31,16 @@ async function setup() {
   return { ntuc, malaysia, apples, bread }
 }
 
+describe('plan screen header', () => {
+  it('has a short Back button so a long place name keeps its room', async () => {
+    const { ntuc } = await setup()
+    view(ntuc)
+    await screen.findByRole('heading', { name: /Plan: NTUC/ })
+    fireEvent.click(screen.getByRole('button', { name: /^← Back$/ }))
+    await waitFor(() => expect(location.hash).toBe(`#/place/${ntuc}`))
+  })
+})
+
 describe('plan screen', () => {
   it('lists what can be bought here without adding anything, and leaves hidden items out', async () => {
     const { ntuc } = await setup()
@@ -127,5 +137,16 @@ describe('typing while names refresh', () => {
     expect((same as HTMLInputElement).value).toBe('3 bags')
     fireEvent.blur(same)
     await waitFor(async () => expect((await db.items.get(apples))!.at_home).toBe('3 bags'))
+  })
+})
+
+describe('feedback when a box is saved', () => {
+  it('shows "Saved" for a moment after a quantity is saved', async () => {
+    const { ntuc, apples } = await setup()
+    await addEntry(ctx(), { itemId: apples, placeId: ntuc, shopId: null, quantity: '' })
+    view(ntuc)
+    const box = await screen.findByLabelText('Quantity for Apples')
+    fireEvent.change(box, { target: { value: '6' } }); fireEvent.blur(box)
+    expect(await screen.findByText('Saved')).toBeTruthy()
   })
 })

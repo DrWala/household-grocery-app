@@ -32,7 +32,7 @@ export function Need({ placeId }: { placeId?: string }) {
 
   return (
     <>
-      <Top title="I need something" sub={place ? `For ${nameOf(place)}` : undefined} />
+      <Top title="I need something" sub={place ? `For ${nameOf(place)}` : undefined} backLabel={placeId ? 'Back' : 'Lists'} onBack={() => go(placeId ? `place/${placeId}` : '')} />
       <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items" />
       {placeId && (
         <div className="seg" role="group" aria-label="Where to search">

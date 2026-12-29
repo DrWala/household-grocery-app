@@ -6,7 +6,7 @@ import { setAtHome } from '../data/items'
 import { ValidationError } from '../data/ops'
 import { usePlanList, type PlanItem } from '../data/placeList'
 import { ago, dateStr } from '../format'
-import { back } from '../router'
+import { go } from '../router'
 import { Heading, Top } from '../ui'
 
 /** Walk through everything bought at a place and tap what is needed. Opening this adds nothing by itself. */
@@ -19,7 +19,7 @@ export function Plan({ placeId }: { placeId: string }) {
   const run = async (fn: () => Promise<unknown>) => {
     try { await fn(); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
-  if (!place) return <Top title="List not found" />
+  if (!place) return <Top title="List not found" backLabel="Lists" onBack={() => go('')} />
   const atHome = place.show_at_home === true
 
   const toggle = (it: PlanItem, shopId: string | null) => {
@@ -32,7 +32,7 @@ export function Plan({ placeId }: { placeId: string }) {
 
   return (
     <>
-      <Top title={`Plan: ${place.name as string}`} sub="Tap an item to add it to this list" />
+      <Top title={`Plan: ${place.name as string}`} sub="Tap an item to add it to this list" backLabel="Back" onBack={() => go(`place/${placeId}`)} />
       {error && <div className="notice" role="alert">{error}</div>}
       {groups?.map((g) => (
         <section key={g.shopId ?? 'none'}>
@@ -72,7 +72,7 @@ export function Plan({ placeId }: { placeId: string }) {
         </section>
       ))}
       {groups && groups.length === 0 && <p className="empty">No items are linked to this place yet.</p>}
-      <div className="bar"><button className="btn primary big" onClick={back}>Done</button></div>
+      <div className="bar"><button className="btn primary big" onClick={() => go(`place/${placeId}`)}>Done</button></div>
     </>
   )
 }

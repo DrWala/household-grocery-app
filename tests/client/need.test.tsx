@@ -102,6 +102,19 @@ describe('choosing places', () => {
   })
 })
 
+describe('going back', () => {
+  it('goes to the list it was opened from, or to Lists when opened from the home screen', async () => {
+    const { ntuc } = await setup()
+    const first = view(ntuc)
+    fireEvent.click(await screen.findByRole('button', { name: /^← Back/ }))
+    expect(location.hash).toBe(`#/place/${ntuc}`)
+    first.unmount()
+    view()
+    fireEvent.click(await screen.findByRole('button', { name: /Lists/ }))
+    expect(location.hash).toBe('#/')
+  })
+})
+
 describe('duplicates', () => {
   it('offers to edit the entry already on the same list instead of adding a second', async () => {
     const { ntuc, milk } = await setup()

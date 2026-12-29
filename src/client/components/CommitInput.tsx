@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes } from 'react'
+import { useEffect, useState, type InputHTMLAttributes } from 'react'
 
 /**
  * A text box that keeps what you type locally and saves once, when you leave it or press Enter (not on every key).
@@ -13,8 +13,11 @@ export function CommitInput({ value, onCommit, ...rest }: { value: string; onCom
     setSeen(value)
     if (!editing) setText(value)
   }
-  const commit = () => { setEditing(false); if (text !== value) onCommit(text) }
+  const [saved, setSaved] = useState(false)
+  useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(false), 1500); return () => clearTimeout(t) }, [saved])
+  const commit = () => { setEditing(false); if (text !== value) { onCommit(text); setSaved(true) } }
   return (
+    <>
     <input
       {...rest} value={text}
       onFocus={() => setEditing(true)}
@@ -22,5 +25,7 @@ export function CommitInput({ value, onCommit, ...rest }: { value: string; onCom
       onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
     />
+    {saved && <small className="saved" role="status">Saved</small>}
+    </>
   )
 }

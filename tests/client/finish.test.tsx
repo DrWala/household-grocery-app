@@ -46,7 +46,7 @@ describe('finishing a shop', () => {
     expect(await statusOf(entries[8])).toBe('to_buy')
     expect(await statusOf(entries[9])).toBe('to_buy')
     expect((await db.entries.toArray()).filter((e) => e.status === 'in_basket')).toHaveLength(0)
-    expect(location.hash).toBe('#/')
+    expect(location.hash).toBe(`#/place/${place}`)
   })
 
   it('preselects your own ticks, shows other people\'s separately with name and time, and does not clear them unless chosen', async () => {
@@ -150,5 +150,16 @@ describe('recently bought', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Put back on list' }))
     expect((await screen.findByRole('alert')).textContent).toMatch(/hidden/i)
     expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Dismiss' })).toBeTruthy()
+  })
+})
+
+describe('finish header', () => {
+  it('has a short Back button that returns to the list', async () => {
+    const { place } = await tenOnNtuc()
+    wrap(<Finish placeId={place} />)
+    await screen.findByRole('heading', { name: 'Finish shopping' })
+    await screen.findByText('NTUC')
+    fireEvent.click(screen.getByRole('button', { name: /^← Back$/ }))
+    await waitFor(() => expect(location.hash).toBe(`#/place/${place}`))
   })
 })

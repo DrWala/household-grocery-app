@@ -5,6 +5,7 @@ import { ValidationError } from '../data/ops'
 import { useMembers } from '../data/members'
 import { useRecent } from '../data/recent'
 import { dateStr } from '../format'
+import { go } from '../router'
 import { Top } from '../ui'
 
 /** What was bought in the last 60 days, with a way to put something back on its list. */
@@ -18,7 +19,7 @@ export function Recent() {
   }
   return (
     <>
-      <Top title="Recently bought" sub="Last 60 days" />
+      <Top title="Recently bought" sub="Last 60 days" backLabel="Lists" onBack={() => go('')} />
       {error && <div className="notice" role="alert"><span>{error}</span><button className="btn small" onClick={() => setError(null)}>Dismiss</button></div>}
       {list && list.length === 0 && <p className="empty">Nothing bought recently.</p>}
       <div className="stack">

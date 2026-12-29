@@ -20,10 +20,10 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   )
 }
 
-export function Top({ title, sub, backLabel = 'Back', right }: { title: string; sub?: string; backLabel?: string | null; right?: ReactNode }) {
+export function Top({ title, sub, backLabel = 'Back', onBack = back, right }: { title: string; sub?: string; backLabel?: string | null; onBack?: () => void; right?: ReactNode }) {
   return (
     <div className="top">
-      {backLabel && <button className="btn small ghost" onClick={back}>← {backLabel}</button>}
+      {backLabel && <button className="btn small ghost" onClick={onBack}>← {backLabel}</button>}
       <div className="top-title">
         <h1>{title}</h1>
         {sub && <div className="muted">{sub}</div>}

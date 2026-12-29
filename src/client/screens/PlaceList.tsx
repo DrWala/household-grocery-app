@@ -20,7 +20,6 @@ export function PlaceList({ placeId }: { placeId: string }) {
   const shops = useShops(placeId)
   const list = usePlaceList(placeId)
   const [open, setOpen] = useState<{ view: EntryView; where: Where | null } | null>(null)
-  const [reorder, setReorder] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useWakeLock()
   usePolling()
@@ -29,8 +28,8 @@ export function PlaceList({ placeId }: { placeId: string }) {
   const run = async (fn: () => Promise<unknown>) => {
     try { await fn(); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
-  if (!list) return <Top title={(place?.name as string) ?? 'List'} />
-  if (!place) return <Top title="List not found" />
+  if (!list) return <Top title={(place?.name as string) ?? 'List'} backLabel="Lists" onBack={() => go('')} />
+  if (!place) return <Top title="List not found" backLabel="Lists" onBack={() => go('')} />
 
   const { toBuy, basket, progress } = list
   const shopIds = toBuy.map((g) => g.shopId).filter((x): x is string => !!x)
@@ -51,11 +50,11 @@ export function PlaceList({ placeId }: { placeId: string }) {
             {done && <span className="sub">{`ticked by ${v.tickedBy ?? 'Someone'} · ${ago(v.tickedAt ?? 0)}`}</span>}
           </span>
         </button>
-        <button className="btn small" onClick={() => setOpen({ view: v, where })} aria-label={`Details for ${name}`}>Details</button>
+        <button className="btn small" onClick={() => setOpen({ view: v, where })} aria-label={`Details for ${name}`}>Edit</button>
       </>
     )
     const cls = 'entry' + (done ? ' done' : '') + (v.itemHidden ? ' hidden-item' : '')
-    if (reorder && where) return <SortableRow key={v.entry.id} id={v.entry.id} label={name} className={cls}>{(handle) => body(handle)}</SortableRow>
+    if (where) return <SortableRow key={v.entry.id} id={v.entry.id} label={name} className={cls}>{(handle) => body(handle)}</SortableRow>
     return <div key={v.entry.id} className={cls}>{body()}</div>
   }
 
@@ -76,7 +75,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
 
   return (
     <>
-      <Top title={place.name as string} sub={`${progress.done} of ${progress.total} done`} right={null} />
+      <Top title={place.name as string} sub={`${progress.done} of ${progress.total} done`} backLabel="Lists" onBack={() => go('')} right={null} />
       <div className="progress" aria-hidden><i style={{ width: progress.total ? `${(progress.done / progress.total) * 100}%` : 0 }} /></div>
       <div className="actions">
         <button className="btn" onClick={() => go(`place/${placeId}/plan`)}>Plan</button>
@@ -85,34 +84,53 @@ export function PlaceList({ placeId }: { placeId: string }) {
       </div>
       {error && <div className="notice" role="alert">{error}</div>}
       {progress.total === 0 && <p className="empty">Nothing on this list yet. Tap "Plan" or "I need something".</p>}
-      {progress.total > 0 && <div className="reorder-bar"><button className="btn small" aria-pressed={reorder} onClick={() => setReorder(!reorder)}>{reorder ? 'Done reordering' : 'Reorder'}</button></div>}
-
-      {toBuy.map((g) => (
-        <section key={g.shopId ?? 'none'}>
-          {g.showShopName && (
-            <Heading note={g.shopNote}>
-              {g.shopName}
-              {reorder && g.shopId && arrows(g.shopName, (to) => moveShop(c, placeId, g.shopId!, shopIds, to))}
-            </Heading>
-          )}
-          {g.categories.map((cat) => {
-            const where: Where = { shopId: g.shopId, itemIds: itemIdsOf(cat) }
-            const catIds = g.categories.filter((x) => x.categoryId).map((x) => x.categoryId!)
-            return (
-              <div key={cat.categoryId ?? 'none'}>
-                {cat.showName && (
-                  <h4 className="cat-h">{cat.name}
-                    {reorder && cat.categoryId && arrows(cat.name, (to) => moveCategory(c, placeId, g.shopId, cat.categoryId!, catIds, to))}
-                  </h4>
-                )}
-                {reorder
-                  ? <SortableList ids={cat.entries.map((e) => e.entry.id)} onMove={(id, over) => moveEntryBy(cat, g, id, over)}>{cat.entries.map((e) => row(e, where))}</SortableList>
-                  : cat.entries.map((e) => row(e, where))}
-              </div>
-            )
-          })}
-        </section>
-      ))}
+      {(() => {
+        const moveBlock = (ids: string[], id: string, overId: string, move: (id: string, idx: number) => Promise<unknown>) => {
+          const idx = ids.indexOf(overId)
+          if (idx >= 0) void run(() => move(id, idx))
+        }
+        const catBlock = (g: ShopGroup, cat: CategoryGroup<EntryView>, catIds: string[], handle: React.ReactNode | null) => {
+          const where: Where = { shopId: g.shopId, itemIds: itemIdsOf(cat) }
+          return (
+            <>
+              {cat.showName && (
+                <div className="head-row">
+                  {handle}
+                  <h4 className="cat-h">{cat.name}</h4>
+                  {cat.categoryId && arrows(cat.name, (to) => moveCategory(c, placeId, g.shopId, cat.categoryId!, catIds, to))}
+                </div>
+              )}
+              <SortableList ids={cat.entries.map((e) => e.entry.id)} onMove={(id, over) => moveEntryBy(cat, g, id, over)}>{cat.entries.map((e) => row(e, where))}</SortableList>
+            </>
+          )
+        }
+        const shopBlock = (g: ShopGroup, handle: React.ReactNode | null) => {
+          const catIds = g.categories.filter((x) => x.categoryId).map((x) => x.categoryId!)
+          return (
+            <>
+              {g.showShopName && (
+                <div className="head-row">
+                  {handle}
+                  <Heading note={g.shopNote}>{g.shopName}</Heading>
+                  {g.shopId && arrows(g.shopName, (to) => moveShop(c, placeId, g.shopId!, shopIds, to))}
+                </div>
+              )}
+              <SortableList ids={catIds} onMove={(id, over) => moveBlock(catIds, id, over, (cid, idx) => moveCategory(c, placeId, g.shopId, cid, catIds, idx))}>
+                {g.categories.map((cat) => cat.categoryId
+                  ? <SortableRow key={cat.categoryId} id={cat.categoryId} label={cat.name} className="cat-block">{(h) => catBlock(g, cat, catIds, h)}</SortableRow>
+                  : <div key="none">{catBlock(g, cat, catIds, null)}</div>)}
+              </SortableList>
+            </>
+          )
+        }
+        return (
+          <SortableList ids={shopIds} onMove={(id, over) => moveBlock(shopIds, id, over, (sid, idx) => moveShop(c, placeId, sid, shopIds, idx))}>
+            {toBuy.map((g) => g.shopId
+              ? <SortableRow key={g.shopId} id={g.shopId} label={g.shopName} className="shop-section">{(h) => <section>{shopBlock(g, h)}</section>}</SortableRow>
+              : <section key="none">{shopBlock(g, null)}</section>)}
+          </SortableList>
+        )
+      })()}
 
       {basket.length > 0 && (
         <section>

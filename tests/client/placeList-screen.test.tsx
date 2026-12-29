@@ -110,7 +110,7 @@ describe('reordering', () => {
     expect(rowNames()).toEqual(['Bread', 'Milk', 'Cheese'])
   })
 
-  it('Reorder mode shows a drag handle and Move up / Move down for every entry, and heading buttons for categories', async () => {
+  it('always shows a drag handle on each entry, shop and category (no separate Reorder mode), with arrows on headings', async () => {
     const dairy = await addCategory(ctx(), 'Dairy'); const veg = await addCategory(ctx(), 'Veg')
     const place = await addPlace(ctx(), 'NTUC')
     for (const [name, cat] of [['Milk', dairy], ['Kale', veg]] as const) {
@@ -119,11 +119,40 @@ describe('reordering', () => {
     }
     view(place)
     await screen.findByRole('button', { name: /^Milk/ })
-    expect(screen.queryByRole('button', { name: /drag to reorder/i })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /^Reorder/ }))
-    expect((await screen.findAllByRole('button', { name: /drag to reorder/i })).length).toBe(2)
+    expect(screen.queryByRole('button', { name: /^Reorder/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Drag to reorder Milk' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Drag to reorder Dairy' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Move Veg up' }))
-    await waitFor(() => expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent!.replace(/[↑↓]/g, ''))).toEqual(['Veg', 'Dairy']))
+    await waitFor(() => expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent!.replace(/[↑↓⠿]/g, '').replace(/Drag to reorder|Move .* (up|down)/g, ''))).toEqual(['Veg', 'Dairy']))
+  })
+
+  it('shops can be moved too', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', ''); const watsons = await addShop(ctx(), place, 'Watsons', '')
+    for (const [name, shop] of [['Milk', giant], ['Soap', watsons]] as const) {
+      const item = await addItem(ctx(), { name, categoryId: null, note: '', sources: [{ placeId: place, shopId: shop }] })
+      await addEntry(ctx(), { itemId: item, placeId: place, shopId: shop, quantity: '' })
+    }
+    view(place)
+    await screen.findByRole('button', { name: 'Drag to reorder Watsons' })
+    fireEvent.click(screen.getByRole('button', { name: 'Move Watsons up' }))
+    await waitFor(async () => expect((await db.shops.get(watsons))!.position < (await db.shops.get(giant))!.position).toBe(true))
+  })
+})
+
+describe('leaving the list', () => {
+  it('"Lists" at the top goes to the Lists home, not back through whatever was open before', async () => {
+    const { place } = await listOf(['Milk'])
+    location.hash = `#/need/${place}`; location.hash = `#/place/${place}`
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /Lists/ }))
+    expect(location.hash).toBe('#/')
+  })
+
+  it('small buttons are at least 48px high', () => {
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const rule = css.match(/\.btn\.small\s*\{[^}]*\}/g)!.join(' ')
+    expect(Number(rule.match(/min-height:\s*(\d+)px/)![1])).toBeGreaterThanOrEqual(48)
   })
 })
 

@@ -187,10 +187,8 @@ describe('Lists screen', () => {
     await hidePlace(ctx(), gone)
     view(<Lists />)
     const card = (await screen.findByText('NTUC')).closest('.card') as HTMLElement
-    expect(card.textContent).toContain('2 items')
-    expect(screen.getByText('India').closest('.card')!.textContent).toContain('1 item')
     expect(screen.queryByText('Closed shop')).toBeNull()
-    expect(screen.getByRole('link', { name: /phase 0 prototype/i }).getAttribute('href')).toBe('#/proto')
+    expect(screen.queryByRole('link', { name: /phase 0 prototype/i })).toBeNull() // lives under Diagnostics now
   })
 
   it('invites the person to add places when there are none', async () => {

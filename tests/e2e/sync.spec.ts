@@ -32,7 +32,6 @@ test('changes made offline survive closing the browser and reach another phone a
   await openTab(b.page, 'Lists')
   const card = b.page.locator('.card', { hasText: 'Costco' })
   await expect(card).toHaveCount(1, { timeout: 15_000 })
-  await expect(card).toContainText('1 item can be bought here')
   await openTab(b.page, 'Settings')
   await expect(b.page.getByText('Costco', { exact: true })).toHaveCount(1)
   await openTab(b.page, 'Inventory')

@@ -1,12 +1,25 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useSession } from '../auth/session'
 import { CommitInput } from '../components/CommitInput'
 import { InlineRename } from '../components/InlineRename'
-import { addCategory, addPlace, addShop, editShop, hidePlace, hideShop, renameCategory, renamePlace, setShowAtHome, unhidePlace, unhideShop, ValidationError } from '../data/places'
+import { addCategory, addPlace, addShop, categoryUseCount, deleteCategory, editShop, hidePlace, hideShop, renameCategory, renamePlace, setShowAtHome, unhidePlace, unhideShop, ValidationError } from '../data/places'
 import { useCategories, useDataCtx, usePlaces, useShops } from '../data/hooks'
 import type { Row } from '../../shared/sync/types'
 import { go } from '../router'
 import { Top } from '../ui'
+
+/** A small "Are you sure?" strip shown in place of the action until the person answers. */
+function Confirm({ question, yes, onYes, onNo }: { question: ReactNode; yes: string; onYes: () => void; onNo: () => void }) {
+  return (
+    <div className="confirm" role="group" aria-label="Confirm">
+      <span>{question}</span>
+      <div className="row">
+        <button className="btn small primary" onClick={onYes}>{yes}</button>
+        <button className="btn small" onClick={onNo}>No, keep it</button>
+      </div>
+    </div>
+  )
+}
 
 /** Runs an edit; a ValidationError becomes a message next to the field, anything else is a real problem. */
 function useAttempt() {
@@ -25,6 +38,7 @@ function PlaceCard({ place }: { place: Row }) {
   const shops = useShops(place.id as string, { includeHidden: true })
   const [shop, setShop] = useState('')
   const { error, attempt } = useAttempt()
+  const [confirmHide, setConfirmHide] = useState(false)
   const name = place.name as string
   return (
     <div className="card">
@@ -34,12 +48,13 @@ function PlaceCard({ place }: { place: Row }) {
         <span>Show "At home quantity" when planning</span>
       </label>
       {shops.filter((sh) => sh.hidden_at === null).map((sh) => (
-        <div key={sh.id} className="muted">
-          <InlineRename label={`shop ${sh.name as string}`} value={sh.name as string} onSave={(text) => editShop(ctx, sh.id, { name: text })} />
-          {' '}
+        <div key={sh.id} className="shop-block">
+          <div className="row">
+            <InlineRename label={`shop ${sh.name as string}`} value={sh.name as string} onSave={(text) => editShop(ctx, sh.id, { name: text })} />
+            <button className="btn small ghost" aria-label={`Hide shop ${sh.name as string}`} onClick={() => void attempt(() => hideShop(ctx, sh.id))}>Hide</button>
+          </div>
           <CommitInput value={(sh.note as string) ?? ''} placeholder="Note, e.g. use the blue card" aria-label={`Note for shop ${sh.name as string}`}
             onCommit={(text) => void attempt(() => editShop(ctx, sh.id, { note: text }))} />
-          <button className="btn small ghost" aria-label={`Hide shop ${sh.name as string}`} onClick={() => void attempt(() => hideShop(ctx, sh.id))}>Hide</button>
         </div>
       ))}
       {shops.filter((sh) => sh.hidden_at !== null).map((sh) => (
@@ -52,7 +67,27 @@ function PlaceCard({ place }: { place: Row }) {
         <button className="btn small" onClick={async () => { if (await attempt(() => addShop(ctx, place.id, shop, ''))) setShop('') }}>Add shop</button>
       </div>
       {error && <p role="alert" className="error">{error}</p>}
-      <button className="btn small ghost" aria-label={`Hide ${name}`} onClick={() => void attempt(() => hidePlace(ctx, place.id))}>Hide this place</button>
+      {confirmHide
+        ? <Confirm question={<>Hide {name}?</>} yes="Yes, hide it" onNo={() => setConfirmHide(false)} onYes={() => { setConfirmHide(false); void attempt(() => hidePlace(ctx, place.id)) }} />
+        : <button className="btn small ghost" aria-label={`Hide ${name}`} onClick={() => setConfirmHide(true)}>Hide this place</button>}
+    </div>
+  )
+}
+
+function CategoryRow({ category }: { category: Row }) {
+  const ctx = useDataCtx()
+  const name = category.name as string
+  const [asking, setAsking] = useState<number | null>(null)
+  return (
+    <div className="shop-block">
+      <div className="row">
+        <InlineRename label={name} value={name} onSave={(text) => renameCategory(ctx, category.id, text)} />
+        <button className="btn small ghost" aria-label={`Delete category ${name}`} onClick={async () => setAsking(await categoryUseCount(ctx, category.id))}>Delete</button>
+      </div>
+      {asking !== null && (
+        <Confirm question={asking ? <>Delete {name}? {asking} {asking === 1 ? 'item uses' : 'items use'} it and will show under Other.</> : <>Delete {name}?</>}
+          yes="Yes, delete it" onNo={() => setAsking(null)} onYes={() => { setAsking(null); void deleteCategory(ctx, category.id) }} />
+      )}
     </div>
   )
 }
@@ -100,9 +135,7 @@ export function Settings() {
       )}
 
       <h3 className="shop-h">Categories</h3>
-      {categories.map((c) => (
-        <div key={c.id} className="check-row"><InlineRename label={c.name as string} value={c.name as string} onSave={(text) => renameCategory(ctx, c.id, text)} /></div>
-      ))}
+      {categories.map((c) => <CategoryRow key={c.id} category={c} />)}
       <div className="inline">
         <input placeholder="New category" aria-label="New category name" value={cat} onChange={(e) => setCat(e.target.value)} />
         <button className="btn small" onClick={async () => { if (await catForm.attempt(() => addCategory(ctx, cat))) setCat('') }}>Add category</button>
