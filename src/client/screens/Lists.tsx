@@ -1,14 +1,15 @@
 import { useMemo } from 'react'
+import { go } from '../router'
 import { useItems, usePlaces, useShops, useSources } from '../data/hooks'
 
 function PlaceCard({ place, count }: { place: { id: string; name: string }; count: number }) {
   const shops = useShops(place.id)
   return (
-    <div className="card">
+    <button className="card row-btn" onClick={() => go(`place/${place.id}`)} style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
       <b>{place.name}</b>
       <span className="muted block">{shops.length ? shops.map((s) => s.name as string).join(', ') : 'No separate shops'}</span>
       <span className="muted block">{count} {count === 1 ? 'item' : 'items'} can be bought here</span>
-    </div>
+    </button>
   )
 }
 

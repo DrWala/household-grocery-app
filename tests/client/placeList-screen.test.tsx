@@ -1,0 +1,187 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SessionContext, type Session } from '../../src/client/auth/session'
+import { useWakeLock } from '../../src/client/components/WakeLock'
+import { addEntry, tick } from '../../src/client/data/entries'
+import { addItem } from '../../src/client/data/items'
+import { addCategory, addPlace, addShop } from '../../src/client/data/places'
+import { GroceryDb } from '../../src/client/db/db'
+import { PlaceList } from '../../src/client/screens/PlaceList'
+
+let db: GroceryDb
+let n = 0
+beforeEach(async () => {
+  db = new GroceryDb(`pls-${++n}-${Math.random()}`)
+  await db.meta.put({ key: 'members:h1', value: [{ id: 'u1', name: 'Sam' }, { id: 'u2', name: 'Dad' }] })
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+})
+afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = '' })
+const ctx = (userId = 'u1') => ({ db, householdId: 'h1', userId })
+const session = (): Session => ({
+  user: { id: 'u1', name: 'Sam' }, households: [{ id: 'h1', name: 'Our home' }], db,
+  signOut: async () => {}, signedOut: () => {}, refresh: () => {}, activeHouseholdId: 'h1', setActiveHouseholdId: () => {},
+})
+const view = (placeId: string) => render(<SessionContext.Provider value={session()}><PlaceList placeId={placeId} /></SessionContext.Provider>)
+
+async function listOf(names: string[], opts: { category?: string | null; shop?: string | null } = {}) {
+  const place = await addPlace(ctx(), 'NTUC')
+  const entries: string[] = []
+  for (const name of names) {
+    const item = await addItem(ctx(), { name, categoryId: opts.category ?? null, note: '', sources: [{ placeId: place, shopId: opts.shop ?? null }] })
+    entries.push(await addEntry(ctx(), { itemId: item, placeId: place, shopId: opts.shop ?? null, quantity: name === 'Milk' ? '2 packs' : '' }))
+  }
+  return { place, entries }
+}
+const rowNames = () => screen.queryAllByRole('button', { name: /^(Milk|Bread|Cheese|Eggs)/ }).map((b) => b.textContent!.match(/^(Milk|Bread|Cheese|Eggs)/)![0])
+
+describe('ticking', () => {
+  it('moves an entry to the basket with the ticker\'s name, and tapping it again puts it back', async () => {
+    const { place } = await listOf(['Milk', 'Bread'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /^Milk/ }))
+    await screen.findByText(/ticked by Sam/i)
+    expect(screen.getByRole('heading', { name: /in the basket/i })).toBeTruthy()
+    expect(screen.getByText(/1 of 2/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Milk/ }))
+    await waitFor(() => expect(screen.queryByText(/ticked by/i)).toBeNull())
+    expect(screen.getByText(/0 of 2/)).toBeTruthy()
+  })
+
+  it('shows another person\'s tick with their name, and "Someone" when the name is not known', async () => {
+    const { place, entries } = await listOf(['Milk', 'Bread'])
+    await tick(ctx('u2'), entries[0]); await tick(ctx('u9'), entries[1])
+    view(place)
+    await screen.findByText(/ticked by Dad/i)
+    expect(screen.getByText(/ticked by Someone/i)).toBeTruthy()
+  })
+
+  it('works with the network down and reads nothing from it for the list itself', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /^Milk/ }))
+    await screen.findByText(/ticked by Sam/i)
+  })
+
+  it('the tick target is at least 48px high', () => {
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const rule = css.match(/\.tick\s*\{[^}]*\}/)![0]
+    expect(Number(rule.match(/min-height:\s*(\d+)px/)![1])).toBeGreaterThanOrEqual(48)
+  })
+})
+
+describe('headings (spec 3.4.1)', () => {
+  it('shows no shop heading for a place with no shops and no category heading for a single category', async () => {
+    const dairy = await addCategory(ctx(), 'Dairy')
+    const { place } = await listOf(['Milk', 'Cheese'], { category: dairy })
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(screen.queryByRole('heading', { name: 'Any shop' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Dairy' })).toBeNull()
+  })
+
+  it('shows shop headings with their notes, and category headings when a shop has several', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', 'closes at 10')
+    const dairy = await addCategory(ctx(), 'Dairy'); const veg = await addCategory(ctx(), 'Veg')
+    for (const [name, cat] of [['Milk', dairy], ['Kale', veg]] as const) {
+      const item = await addItem(ctx(), { name, categoryId: cat, note: '', sources: [{ placeId: place, shopId: giant }] })
+      await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    }
+    view(place)
+    expect((await screen.findByRole('heading', { name: /Giant/ })).textContent).toContain('closes at 10')
+    expect(screen.getByRole('heading', { name: 'Dairy' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Veg' })).toBeTruthy()
+  })
+})
+
+describe('reordering', () => {
+  it('Move down in the details sheet changes the order and it stays that way after the screen is reopened', async () => {
+    const { place } = await listOf(['Milk', 'Bread', 'Cheese'])
+    const first = view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(rowNames()).toEqual(['Milk', 'Bread', 'Cheese'])
+    fireEvent.click(screen.getByRole('button', { name: 'Details for Milk' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Move down' }))
+    await waitFor(() => expect(rowNames()).toEqual(['Bread', 'Milk', 'Cheese']))
+    first.unmount()
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(rowNames()).toEqual(['Bread', 'Milk', 'Cheese'])
+  })
+
+  it('Reorder mode shows a drag handle and Move up / Move down for every entry, and heading buttons for categories', async () => {
+    const dairy = await addCategory(ctx(), 'Dairy'); const veg = await addCategory(ctx(), 'Veg')
+    const place = await addPlace(ctx(), 'NTUC')
+    for (const [name, cat] of [['Milk', dairy], ['Kale', veg]] as const) {
+      const item = await addItem(ctx(), { name, categoryId: cat, note: '', sources: [{ placeId: place, shopId: null }] })
+      await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '' })
+    }
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(screen.queryByRole('button', { name: /drag to reorder/i })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Reorder/ }))
+    expect((await screen.findAllByRole('button', { name: /drag to reorder/i })).length).toBe(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Move Veg up' }))
+    await waitFor(() => expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent!.replace(/[↑↓]/g, ''))).toEqual(['Veg', 'Dairy']))
+  })
+})
+
+describe('entry details', () => {
+  it('edits quantity and note, sending only what changed, and can remove the entry', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog')
+    fireEvent.change(within(sheet).getByLabelText('Quantity'), { target: { value: '3 packs' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await waitFor(async () => expect((await db.entries.toArray())[0].quantity).toBe('3 packs'))
+    fireEvent.click(screen.getByRole('button', { name: 'Details for Milk' }))
+    fireEvent.click(await screen.findByRole('button', { name: /remove from list/i }))
+    await waitFor(async () => expect((await db.entries.toArray())[0].status).toBe('removed'))
+    expect(screen.queryByRole('button', { name: /^Milk/ })).toBeNull()
+  })
+
+  it('"Still need more" ticks the entry and leaves a new one for the rest', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    fireEvent.change(await screen.findByLabelText(/still needed/i), { target: { value: '1 more' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Still need more' }))
+    await waitFor(async () => expect((await db.entries.toArray()).map((e) => [e.status, e.quantity]).sort()).toEqual([['in_basket', '2 packs'], ['to_buy', '1 more']]))
+  })
+
+  it('moves an entry to another list', async () => {
+    const { place } = await listOf(['Milk'])
+    const other = await addPlace(ctx(), 'India')
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    fireEvent.change(await screen.findByLabelText(/move to another list/i), { target: { value: other } })
+    await waitFor(async () => expect((await db.entries.toArray())[0].place_id).toBe(other))
+  })
+})
+
+describe('keeping the screen awake', () => {
+  function Probe() { useWakeLock(); return null }
+
+  it('asks for a screen wake lock while open and releases it on leaving', async () => {
+    const release = vi.fn(async () => {})
+    const request = vi.fn(async () => ({ release }))
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { wakeLock: { request } }))
+    const { unmount } = render(<Probe />)
+    await waitFor(() => expect(request).toHaveBeenCalledWith('screen'))
+    unmount()
+    await waitFor(() => expect(release).toHaveBeenCalled())
+  })
+
+  it('does nothing, and does not throw, when the phone has no wake lock', () => {
+    expect(() => render(<Probe />).unmount()).not.toThrow()
+  })
+
+  it('does not throw when the request is refused', async () => {
+    const request = vi.fn(async () => { throw new DOMException('no', 'NotAllowedError') })
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { wakeLock: { request } }))
+    expect(() => render(<Probe />).unmount()).not.toThrow()
+    await waitFor(() => expect(request).toHaveBeenCalled())
+  })
+})

@@ -156,3 +156,7 @@ export async function putBack(c: DataCtx, entryId: string): Promise<string> {
   if (!live(entry, c)) throw new ValidationError('That entry is not there any more.')
   return addEntry(c, { itemId: entry.item_id as string, placeId: entry.place_id as string, shopId: (entry.shop_id as string) || null, quantity: entry.quantity as string, note: entry.note as string })
 }
+
+/** Moves an open entry to another place or shop, linking the item there if needed. */
+export const moveToList = (c: DataCtx, entryId: string, placeId: string, shopId: string | null) =>
+  finishShopping(c, { clear: [], remove: [], move: [{ id: entryId, placeId, shopId }] })

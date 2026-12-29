@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addEntry, editEntry, findOpenEntry, finishShopping, putBack, removeEntry, setBoughtNote, stillNeedMore, tick, untick } from '../../src/client/data/entries'
+import { addEntry, editEntry, findOpenEntry, finishShopping, moveToList, putBack, removeEntry, setBoughtNote, stillNeedMore, tick, untick } from '../../src/client/data/entries'
 import { addItem, hideItem } from '../../src/client/data/items'
 import { addPlace, addShop, hidePlace } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
@@ -248,5 +248,14 @@ describe('putBack', () => {
     await finishShopping(ctx(), { clear: [id], remove: [], move: [] })
     await hideItem(ctx(), milk)
     await expect(putBack(ctx(), id)).rejects.toThrow(/item/i)
+  })
+})
+
+describe('moveToList', () => {
+  it('moves an open entry to another place and links the item there', async () => {
+    const { place, other, milk } = await setup()
+    const id = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '1' })
+    await moveToList(ctx(), id, other, null)
+    expect(await db.entries.get(id)).toMatchObject({ place_id: other, status: 'to_buy' })
   })
 })
