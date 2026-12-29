@@ -3,7 +3,7 @@ import { categoryPositionId, sourceId } from '../../shared/sync/schema'
 import type { Row } from '../../shared/sync/types'
 import type { GroceryDb } from '../db/db'
 import { useDataCtx } from './hooks'
-import { memberName, useMembers } from './members'
+import { loadMembers, memberName, useMembers } from './members'
 import { byPosition } from './positions'
 
 export type EntryView = {
@@ -14,6 +14,7 @@ export type EntryView = {
   itemNote: string
   itemHidden: boolean
   tickedBy?: string
+  tickedById?: string
   tickedAt?: number
 }
 export type CategoryGroup<T> = { categoryId: string | null; name: string; showName: boolean; entries: T[] }
@@ -105,7 +106,7 @@ export async function loadPlaceList(db: GroceryDb, householdId: string, placeId:
   const view = (e: Row): EntryView => {
     const item = x.items.get(e.item_id as string)!
     const t = x.ticks.get(e.id)?.at(-1)
-    return { entry: e, item, quantity: str(e.quantity), note: str(e.note), itemNote: str(item.note), itemHidden: item.hidden_at !== null, ...(t ? { tickedBy: memberName(names, t.user_id as string), tickedAt: Number(t.ticked_at) } : {}) }
+    return { entry: e, item, quantity: str(e.quantity), note: str(e.note), itemNote: str(item.note), itemHidden: item.hidden_at !== null, ...(t ? { tickedBy: memberName(names, t.user_id as string), tickedById: t.user_id as string, tickedAt: Number(t.ticked_at) } : {}) }
   }
   const open = mine.filter((e) => e.status === 'to_buy')
   const toBuy = groupBy(
@@ -144,12 +145,12 @@ export async function loadPlanList(db: GroceryDb, householdId: string, placeId: 
 
 export function usePlaceList(placeId: string): PlaceListView | undefined {
   const { db, householdId } = useDataCtx()
-  const names = useMembers()
-  return useLiveQuery(() => loadPlaceList(db, householdId, placeId, names), [db, householdId, placeId, names])
+  useMembers() // keeps the saved member list fresh; names are read inside the query so a refresh never rebuilds the screen
+  return useLiveQuery(async () => loadPlaceList(db, householdId, placeId, await loadMembers(db, householdId)), [db, householdId, placeId])
 }
 
 export function usePlanList(placeId: string): PlanGroup[] | undefined {
   const { db, householdId } = useDataCtx()
-  const names = useMembers()
-  return useLiveQuery(() => loadPlanList(db, householdId, placeId, names), [db, householdId, placeId, names])
+  useMembers()
+  return useLiveQuery(async () => loadPlanList(db, householdId, placeId, await loadMembers(db, householdId)), [db, householdId, placeId])
 }

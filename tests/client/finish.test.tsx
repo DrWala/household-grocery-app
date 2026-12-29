@@ -1,0 +1,154 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SessionContext, type Session } from '../../src/client/auth/session'
+import { addEntry, finishShopping, tick } from '../../src/client/data/entries'
+import { addItem, hideItem } from '../../src/client/data/items'
+import { addPlace, addShop } from '../../src/client/data/places'
+import { GroceryDb } from '../../src/client/db/db'
+import { Finish } from '../../src/client/screens/Finish'
+import { Recent } from '../../src/client/screens/Recent'
+
+let db: GroceryDb
+let n = 0
+beforeEach(async () => {
+  db = new GroceryDb(`fin-${++n}-${Math.random()}`)
+  await db.meta.put({ key: 'members:h1', value: [{ id: 'u1', name: 'Sam' }, { id: 'u2', name: 'Dad' }] })
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+  location.hash = ''
+})
+afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = '' })
+const ctx = (userId = 'u1') => ({ db, householdId: 'h1', userId })
+const session = (): Session => ({
+  user: { id: 'u1', name: 'Sam' }, households: [{ id: 'h1', name: 'Our home' }], db,
+  signOut: async () => {}, signedOut: () => {}, refresh: () => {}, activeHouseholdId: 'h1', setActiveHouseholdId: () => {},
+})
+const wrap = (ui: React.ReactElement) => render(<SessionContext.Provider value={session()}>{ui}</SessionContext.Provider>)
+
+async function tenOnNtuc() {
+  const place = await addPlace(ctx(), 'NTUC')
+  const entries: string[] = []
+  for (let i = 0; i < 10; i++) {
+    const item = await addItem(ctx(), { name: `Item ${i}`, categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
+    entries.push(await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '' }))
+  }
+  return { place, entries }
+}
+const statusOf = async (id: string) => (await db.entries.get(id))!.status
+const checkbox = (name: string) => screen.getByRole('checkbox', { name: new RegExp(name) }) as HTMLInputElement
+
+describe('finishing a shop', () => {
+  it('with 10 items on NTUC and 8 ticked, finishing leaves exactly the 2 unbought', async () => {
+    const { place, entries } = await tenOnNtuc()
+    for (const id of entries.slice(0, 8)) await tick(ctx(), id)
+    wrap(<Finish placeId={place} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear 8 bought items' }))
+    await waitFor(async () => expect((await db.entries.toArray()).filter((e) => e.status === 'cleared')).toHaveLength(8))
+    expect(await statusOf(entries[8])).toBe('to_buy')
+    expect(await statusOf(entries[9])).toBe('to_buy')
+    expect((await db.entries.toArray()).filter((e) => e.status === 'in_basket')).toHaveLength(0)
+    expect(location.hash).toBe('#/')
+  })
+
+  it('preselects your own ticks, shows other people\'s separately with name and time, and does not clear them unless chosen', async () => {
+    const { place, entries } = await tenOnNtuc()
+    for (const id of entries.slice(0, 3)) await tick(ctx('u1'), id)
+    for (const id of entries.slice(3, 5)) await tick(ctx('u2'), id)
+    wrap(<Finish placeId={place} />)
+    await screen.findByRole('button', { name: 'Clear 3 bought items' })
+    expect(checkbox('Item 0').checked).toBe(true)
+    expect(checkbox('Item 3').checked).toBe(false)
+    await waitFor(() => expect(screen.getAllByText(/ticked by Dad, just now/i)).toHaveLength(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear 3 bought items' }))
+    await waitFor(async () => expect(await statusOf(entries[0])).toBe('cleared'))
+    expect(await statusOf(entries[3])).toBe('in_basket')
+    expect(await statusOf(entries[4])).toBe('in_basket')
+  })
+
+  it('clears another person\'s tick when you choose it, and leaves one you deselect', async () => {
+    const { place, entries } = await tenOnNtuc()
+    await tick(ctx('u1'), entries[0]); await tick(ctx('u1'), entries[1]); await tick(ctx('u2'), entries[2])
+    wrap(<Finish placeId={place} />)
+    await screen.findByRole('button', { name: 'Clear 2 bought items' })
+    fireEvent.click(checkbox('Item 1'))
+    fireEvent.click(checkbox('Item 2'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear 2 bought items' }))
+    await waitFor(async () => expect(await statusOf(entries[0])).toBe('cleared'))
+    expect(await statusOf(entries[1])).toBe('in_basket')
+    expect(await statusOf(entries[2])).toBe('cleared')
+  })
+
+  it('does not clear something ticked after the screen was opened and the choices were made', async () => {
+    const { place, entries } = await tenOnNtuc()
+    await tick(ctx('u1'), entries[0]); await tick(ctx('u1'), entries[1])
+    wrap(<Finish placeId={place} />)
+    await screen.findByRole('button', { name: 'Clear 2 bought items' })
+    fireEvent.click(checkbox('Item 1')); fireEvent.click(checkbox('Item 1')) // look at the choices
+    await tick(ctx('u2'), entries[5]); await tick(ctx('u1'), entries[6]) // two more arrive while this is open
+    await screen.findByText(/Item 6/)
+    fireEvent.click(screen.getByRole('button', { name: /^Clear 2 bought items/ }))
+    await waitFor(async () => expect(await statusOf(entries[0])).toBe('cleared'))
+    expect(await statusOf(entries[5])).toBe('in_basket')
+    expect(await statusOf(entries[6])).toBe('in_basket')
+  })
+
+  it('removes or moves the unbought ones as chosen, and keeps the rest', async () => {
+    const { place, entries } = await tenOnNtuc()
+    const india = await addPlace(ctx(), 'India')
+    await tick(ctx(), entries[0])
+    wrap(<Finish placeId={place} />)
+    await screen.findByRole('button', { name: 'Clear 1 bought item' })
+    fireEvent.change(await screen.findByLabelText('What to do with Item 1'), { target: { value: 'remove' } })
+    fireEvent.change(screen.getByLabelText('What to do with Item 2'), { target: { value: india } })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear 1 bought item' }))
+    await waitFor(async () => expect(await statusOf(entries[0])).toBe('cleared'))
+    expect(await statusOf(entries[1])).toBe('removed')
+    expect(await db.entries.get(entries[2])).toMatchObject({ status: 'to_buy', place_id: india })
+    expect(await db.entries.get(entries[3])).toMatchObject({ status: 'to_buy', place_id: place })
+  })
+
+  it('says so when nothing was ticked', async () => {
+    const { place } = await tenOnNtuc()
+    wrap(<Finish placeId={place} />)
+    expect(await screen.findByText(/haven't ticked anything/i)).toBeTruthy()
+  })
+})
+
+describe('recently bought', () => {
+  const clearedAt = async (id: string, daysAgo: number, reason: 'finished' | 'auto', by = 'u1') =>
+    db.entries.update(id, { status: 'cleared', cleared_at: Date.now() - daysAgo * 86_400_000, cleared_by: reason === 'auto' ? '' : by, clear_reason: reason })
+
+  it('lists finished and automatically cleared entries from the last 60 days, newest first, and nothing older', async () => {
+    const { place, entries } = await tenOnNtuc()
+    await clearedAt(entries[0], 3, 'finished', 'u2'); await clearedAt(entries[1], 1, 'auto'); await clearedAt(entries[2], 61, 'finished')
+    wrap(<Recent />)
+    await screen.findByText('Item 1')
+    const names = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(names).toEqual(['Item 1', 'Item 0'])
+    expect(screen.queryByText('Item 2')).toBeNull()
+    await waitFor(() => expect(screen.getByText(/NTUC · Dad/)).toBeTruthy())
+    expect(screen.getByText(/cleared automatically/i)).toBeTruthy()
+    expect(place).toBeTruthy()
+  })
+
+  it('puts an entry back on its list with the same place, shop, quantity and note', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', '')
+    const item = await addItem(ctx(), { name: 'Soap', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }] })
+    const e = await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '3', note: 'blue one' })
+    await tick(ctx(), e); await finishShopping(ctx(), { clear: [e], remove: [], move: [] })
+    wrap(<Recent />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Put back on list' }))
+    await waitFor(async () => expect((await db.entries.toArray()).filter((x) => x.status === 'to_buy')).toHaveLength(1))
+    expect((await db.entries.toArray()).find((x) => x.status === 'to_buy')).toMatchObject({ item_id: item, place_id: place, shop_id: giant, quantity: '3', note: 'blue one' })
+  })
+
+  it('explains why when the item has been hidden since', async () => {
+    const { entries } = await tenOnNtuc()
+    await tick(ctx(), entries[0]); await finishShopping(ctx(), { clear: [entries[0]], remove: [], move: [] })
+    await hideItem(ctx(), (await db.entries.get(entries[0]))!.item_id as string)
+    wrap(<Recent />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Put back on list' }))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/hidden/i)
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Dismiss' })).toBeTruthy()
+  })
+})
