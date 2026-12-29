@@ -3,6 +3,7 @@ import { now } from '../../shared/clock'
 import { newId } from '../../shared/ids'
 import { sourceId } from '../../shared/sync/schema'
 import type { Op } from '../../shared/sync/types'
+import { requireCanHide } from './guards'
 import { cleanName, remove, upsert, ValidationError, type DataCtx } from './ops'
 import { byPosition, positionAfter } from './positions'
 
@@ -63,7 +64,10 @@ export async function editItem(c: DataCtx, id: string, patch: { name?: string; c
 export const setAtHome = (c: DataCtx, id: string, text: string) =>
   send(c, [upsert('items', id, { at_home: text.trim().slice(0, 120), at_home_updated_at: now() })])
 
-export const hideItem = (c: DataCtx, id: string) => send(c, [upsert('items', id, { hidden_at: now() })])
+export async function hideItem(c: DataCtx, id: string): Promise<void> {
+  await requireCanHide(c, 'item', id)
+  await send(c, [upsert('items', id, { hidden_at: now() })])
+}
 export const unhideItem = (c: DataCtx, id: string) => send(c, [upsert('items', id, { hidden_at: null })])
 
 /** The same item, place and shop always give the same id, so two phones linking at once make one row. */

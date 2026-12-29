@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSession } from '../auth/session'
-import { addCategory, addPlace, addShop, hidePlace, setShowAtHome, unhidePlace, ValidationError } from '../data/places'
+import { InlineRename } from '../components/InlineRename'
+import { addCategory, addPlace, addShop, editShop, hidePlace, hideShop, renameCategory, renamePlace, setShowAtHome, unhidePlace, unhideShop, ValidationError } from '../data/places'
 import { useCategories, useDataCtx, usePlaces, useShops } from '../data/hooks'
 import type { Row } from '../../shared/sync/types'
 import { go } from '../router'
@@ -20,24 +21,35 @@ function useAttempt() {
 
 function PlaceCard({ place }: { place: Row }) {
   const ctx = useDataCtx()
-  const shops = useShops(place.id as string)
+  const shops = useShops(place.id as string, { includeHidden: true })
   const [shop, setShop] = useState('')
   const { error, attempt } = useAttempt()
   const name = place.name as string
   return (
     <div className="card">
-      <b>{name}</b>
+      <InlineRename label={name} value={name} onSave={(text) => renamePlace(ctx, place.id, text)} />
       <label className="check-row">
         <input type="checkbox" checked={Boolean(place.show_at_home)} onChange={(e) => void setShowAtHome(ctx, place.id, e.target.checked)} />
         <span>Show "At home quantity" when planning</span>
       </label>
-      {shops.map((sh) => <div key={sh.id} className="muted">Shop: {sh.name as string}{sh.note ? ` (${sh.note as string})` : ''}</div>)}
+      {shops.filter((sh) => sh.hidden_at === null).map((sh) => (
+        <div key={sh.id} className="muted">
+          <InlineRename label={`shop ${sh.name as string}`} value={sh.name as string} onSave={(text) => editShop(ctx, sh.id, { name: text })} />
+          {sh.note ? ` (${sh.note as string})` : ''}{' '}
+          <button className="btn small ghost" aria-label={`Hide shop ${sh.name as string}`} onClick={() => void attempt(() => hideShop(ctx, sh.id))}>Hide</button>
+        </div>
+      ))}
+      {shops.filter((sh) => sh.hidden_at !== null).map((sh) => (
+        <div key={sh.id} className="muted">Hidden shop: {sh.name as string}{' '}
+          <button className="btn small ghost" aria-label={`Show shop ${sh.name as string} again`} onClick={() => void unhideShop(ctx, sh.id)}>Show again</button>
+        </div>
+      ))}
       <div className="inline">
         <input placeholder="New shop name" aria-label={`New shop in ${name}`} value={shop} onChange={(e) => setShop(e.target.value)} />
         <button className="btn small" onClick={async () => { if (await attempt(() => addShop(ctx, place.id, shop, ''))) setShop('') }}>Add shop</button>
       </div>
       {error && <p role="alert" className="error">{error}</p>}
-      <button className="btn small ghost" aria-label={`Hide ${name}`} onClick={() => void hidePlace(ctx, place.id)}>Hide this place</button>
+      <button className="btn small ghost" aria-label={`Hide ${name}`} onClick={() => void attempt(() => hidePlace(ctx, place.id))}>Hide this place</button>
     </div>
   )
 }
@@ -85,7 +97,9 @@ export function Settings() {
       )}
 
       <h3 className="shop-h">Categories</h3>
-      <div className="chips">{categories.map((c) => <span key={c.id} className="chip">{c.name as string}</span>)}</div>
+      {categories.map((c) => (
+        <div key={c.id} className="check-row"><InlineRename label={c.name as string} value={c.name as string} onSave={(text) => renameCategory(ctx, c.id, text)} /></div>
+      ))}
       <div className="inline">
         <input placeholder="New category" aria-label="New category name" value={cat} onChange={(e) => setCat(e.target.value)} />
         <button className="btn small" onClick={async () => { if (await catForm.attempt(() => addCategory(ctx, cat))) setCat('') }}>Add category</button>

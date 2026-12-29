@@ -2,6 +2,7 @@ import { mutate } from '../db/mutate'
 import { now } from '../../shared/clock'
 import { newId } from '../../shared/ids'
 import { cleanName, remove, upsert, ValidationError, type DataCtx } from './ops'
+import { requireCanHide } from './guards'
 import { positionAfter } from './positions'
 
 export { ValidationError }
@@ -30,7 +31,10 @@ export async function setShowAtHome(c: DataCtx, id: string, on: boolean): Promis
   await send(c, upsert('places', id, { show_at_home: on }))
 }
 
-export const hidePlace = (c: DataCtx, id: string) => send(c, upsert('places', id, { hidden_at: now() }))
+export async function hidePlace(c: DataCtx, id: string): Promise<void> {
+  await requireCanHide(c, 'place', id)
+  await send(c, upsert('places', id, { hidden_at: now() }))
+}
 export const unhidePlace = (c: DataCtx, id: string) => send(c, upsert('places', id, { hidden_at: null }))
 
 export async function addShop(c: DataCtx, placeId: string, rawName: string, note: string): Promise<string> {
@@ -49,7 +53,11 @@ export async function editShop(c: DataCtx, id: string, patch: { name?: string; n
   await send(c, upsert('shops', id, fields))
 }
 
-export const hideShop = (c: DataCtx, id: string) => send(c, upsert('shops', id, { hidden_at: now() }))
+export async function hideShop(c: DataCtx, id: string): Promise<void> {
+  await requireCanHide(c, 'shop', id)
+  await send(c, upsert('shops', id, { hidden_at: now() }))
+}
+export const unhideShop = (c: DataCtx, id: string) => send(c, upsert('shops', id, { hidden_at: null }))
 
 export async function addCategory(c: DataCtx, rawName: string): Promise<string> {
   const id = newId()

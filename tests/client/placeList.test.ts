@@ -68,7 +68,7 @@ describe('grouping (spec 3.4)', () => {
     const place = await addPlace(ctx(), 'NTUC')
     const item = await addItem(ctx(), { name: 'Milk', categoryId: null, note: 'full cream', sources: [{ placeId: place, shopId: null }] })
     await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '1', note: 'blue cap' })
-    await hideItem(ctx(), item)
+    await db.items.update(item, { hidden_at: Date.now() }) // hidden on another phone after this entry was added
     const e = (await loadPlaceList(db, 'h1', place, names)).toBuy[0].categories[0].entries[0]
     expect(e).toMatchObject({ itemHidden: true, quantity: '1', note: 'blue cap', itemNote: 'full cream' })
   })

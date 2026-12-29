@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { fuzzyFilter } from '../../shared/fuzzy'
 import type { Row } from '../../shared/sync/types'
 import { useCategories, useDataCtx, useItems, usePlaces, useSources } from '../data/hooks'
-import { addItem, editItem, hideItem, linkSource, unlinkSource } from '../data/items'
+import { hideItemAndRemoveEntries } from '../data/entries'
+import { canHide } from '../data/guards'
+import { addItem, editItem, hideItem, linkSource, unhideItem, unlinkSource } from '../data/items'
 import { ValidationError } from '../data/ops'
 import { Sheet, Top } from '../ui'
 
@@ -10,6 +12,8 @@ const name = (r: Row) => r.name as string
 
 export function Inventory() {
   const items = useItems()
+  const hiddenItems = useItems({ includeHidden: true }).filter((i) => i.hidden_at !== null)
+  const ctx = useDataCtx()
   const places = usePlaces()
   const categories = useCategories()
   const sources = useSources()
@@ -45,6 +49,16 @@ export function Inventory() {
           ))}
         </section>
       ))}
+      {hiddenItems.length > 0 && (
+        <section>
+          <h3 className="shop-h">Hidden items</h3>
+          {hiddenItems.map((i) => (
+            <div key={i.id} className="card"><span>{name(i)}</span>{' '}
+              <button className="btn small" aria-label={`Show ${name(i)} again`} onClick={() => void unhideItem(ctx, i.id)}>Show again</button>
+            </div>
+          ))}
+        </section>
+      )}
       {items.length === 0 && <p className="empty">No items yet. Tap Add item to start your inventory.</p>}
       {edit && <ItemSheet id={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
     </>
@@ -63,6 +77,7 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
   const [category, setCategory] = useState<string | null | undefined>(undefined)
   const [chosen, setChosen] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
+  const [hiding, setHiding] = useState<null | { blocked: string | null }>(null)
 
   const nameValue = nameText ?? (existing ? name(existing) : '')
   const noteValue = noteText ?? ((existing?.note as string | undefined) ?? '')
@@ -117,7 +132,17 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
       <p className="muted">Adding a place here never puts the item on a list. Only a person does that.</p>
       {error && <p role="alert" className="error">{error}</p>}
       <button className="btn primary" onClick={() => void save()}>Save</button>
-      {id && <button className="btn danger" onClick={async () => { await hideItem(ctx, id); onClose() }}>Hide this item</button>}
+      {id && !hiding && <button className="btn danger" onClick={async () => { const r = await canHide(ctx, 'item', id); setHiding({ blocked: r.ok ? null : r.message }) }}>Hide this item</button>}
+      {id && hiding && (
+        <div className="notice" role="group" aria-label="Hide this item">
+          {hiding.blocked
+            ? <><span>{hiding.blocked}</span>
+                <button className="btn small danger" onClick={async () => { await hideItemAndRemoveEntries(ctx, id); onClose() }}>Take it off the list and hide it</button></>
+            : <><span>Hide {existing ? name(existing) : 'this item'}? It disappears from searches and planning, and can be shown again.</span>
+                <button className="btn small danger" onClick={async () => { await hideItem(ctx, id); onClose() }}>Yes, hide it</button></>}
+          <button className="btn small" onClick={() => setHiding(null)}>Cancel</button>
+        </div>
+      )}
     </Sheet>
   )
 }

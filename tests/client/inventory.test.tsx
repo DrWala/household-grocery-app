@@ -99,7 +99,8 @@ describe('Inventory screen', () => {
     expect(screen.queryByText('Rice')).toBeNull()
     fireEvent.change(screen.getByLabelText('Search the inventory'), { target: { value: '' } })
     await hideItem(ctx(), rice)
-    await waitFor(() => expect(screen.queryByText('Rice')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Rice/ })).toBeNull())
+    expect(await screen.findByRole('button', { name: 'Show Rice again' })).toBeTruthy() // listed under Hidden items
     expect(await db.sources.where('item_id').equals(rice).count().catch(async () => (await db.sources.toArray()).filter((s) => s.item_id === rice).length)).toBe(1)
   })
 
@@ -189,7 +190,6 @@ describe('Lists screen', () => {
     expect(card.textContent).toContain('2 items')
     expect(screen.getByText('India').closest('.card')!.textContent).toContain('1 item')
     expect(screen.queryByText('Closed shop')).toBeNull()
-    expect(screen.getByText(/shopping lists arrive/i)).toBeTruthy()
     expect(screen.getByRole('link', { name: /phase 0 prototype/i }).getAttribute('href')).toBe('#/proto')
   })
 

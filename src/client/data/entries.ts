@@ -182,3 +182,10 @@ export async function addNewItemToList(c: DataCtx, input: { name: string; catego
   ])
   return { itemId, entryId }
 }
+
+/** Takes an item off every list it is on and hides it, together. */
+export async function hideItemAndRemoveEntries(c: DataCtx, itemId: string): Promise<void> {
+  const open = (await c.db.entries.where('household_id').equals(c.householdId).toArray())
+    .filter((e) => e.deleted_at === null && e.item_id === itemId && (e.status === 'to_buy' || e.status === 'in_basket'))
+  await send(c, [...open.map((e) => upsert('entries', e.id, { status: 'removed' })), upsert('items', itemId, { hidden_at: now() })])
+}
