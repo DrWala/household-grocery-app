@@ -6,6 +6,7 @@ import { useDataCtx, useItems, useOpenEntries, usePlaces, useShops, useSources }
 import { ValidationError } from '../data/ops'
 import { byPosition } from '../data/positions'
 import { go } from '../router'
+import { PlanBrowse } from './PlanBrowse'
 import { Top } from '../ui'
 
 const nameOf = (r: object | undefined) => String((r as { name?: unknown } | undefined)?.name ?? '')
@@ -25,6 +26,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const [justAdded, setJustAdded] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const place = places.find((p) => p.id === placeId)
+  const searching = q.trim() !== '' || scope === 'all'
   const shops = useShops(placeId ?? '')
   const [shopPick, setShopPick] = useState<{ place: string; shop: string } | null>(null)
   const shop = shopPick && shopPick.place === placeId && shops.some((s) => s.id === shopPick.shop) ? shopPick.shop : ''
@@ -40,7 +42,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
       <div className="seg" role="group" aria-label="Add to which list">
         {places.map((p) => <button key={p.id} className={p.id === placeId ? 'on' : ''} aria-pressed={p.id === placeId} onClick={() => setPicked(p.id)}>{nameOf(p)}</button>)}
       </div>
-      {placeId && shops.length > 0 && (
+      {placeId && shops.length > 0 && searching && (
         <div className="seg" role="group" aria-label="Add under which shop">
           <button className={!shop ? 'on' : ''} aria-pressed={!shop} onClick={() => setShopPick(null)}>Any shop</button>
           {shops.map((s) => <button key={s.id} className={s.id === shop ? 'on' : ''} aria-pressed={s.id === shop} onClick={() => setShopPick({ place: placeId, shop: s.id })}>{nameOf(s)}</button>)}
@@ -74,7 +76,8 @@ export function Need({ placeId: given }: { placeId?: string }) {
         <button className={scope === 'place' ? 'on' : ''} onClick={() => setScope('place')}>Items at {shopName || nameOf(place)}</button>
         <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All items</button>
       </div>
-      {matches.map((i) => {
+      {!searching && <PlanBrowse placeId={placeId} />}
+      {searching && matches.map((i) => {
         const here = open.find((e) => e.item_id === i.id && e.place_id === placeId && e.status === 'to_buy')
         const inBasket = !here && open.some((e) => e.item_id === i.id && e.place_id === placeId && e.status === 'in_basket')
         const elsewhere = here ? undefined : open.find((e) => e.item_id === i.id && e.place_id !== placeId && e.status === 'to_buy')

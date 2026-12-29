@@ -49,7 +49,7 @@ You need two people to see sync properly. Use two browser profiles (or one norma
 A practice shop, start to finish:
 
 1. Profile A: Settings → add places (for example NTUC and Malaysia) and a few shops; Inventory → add items and tick where each can be bought. An item tagged for two places appears only on the list you choose.
-2. Lists → open a place → **I need something** (type a typo like "mlik"; tap items to add them, type a quantity if you like, tap **Done** when finished), or **Plan** to tap through everything bought there. Opening Plan adds nothing.
+2. Lists → open a place → **I need something**. It shows everything bought there, grouped by shop; tap items to add them, type a quantity if you like, and tap **Done**. Type in the search box (try a typo like "mlik") to search all items or create a new one. Opening it adds nothing by itself.
 3. Profile B: pull down or tap Refresh. B sees A's list. Tick things on both; ticks show who and when. Without refreshing, the list screens also check gently on their own (after 30 seconds, then less often when nothing changes).
 4. Tap **Edit** on an item for quantity, notes, "Still need more", moving it to another shop or list, and Move up / Move down. Drag the handle on the left of an item, a category heading or a shop heading to reorder. A handle only appears when there is something to swap with; a removed item comes back in its old position when added again.
 5. **Finish shopping** clears what you chose (your own ticks are chosen for you; other people's are listed apart). **Recently bought** (on the Lists tab) lets you put things back.

@@ -5,7 +5,7 @@ import { addEntry, finishShopping, tick } from '../../src/client/data/entries'
 import { addItem, hideItem } from '../../src/client/data/items'
 import { addPlace, addShop, setShowAtHome } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
-import { Plan } from '../../src/client/screens/Plan'
+import { Need } from '../../src/client/screens/Need'
 
 let db: GroceryDb
 let n = 0
@@ -20,7 +20,7 @@ const session = (): Session => ({
   user: { id: 'u1', name: 'Sam' }, households: [{ id: 'h1', name: 'Our home' }], db,
   signOut: async () => {}, signedOut: () => {}, refresh: () => {}, activeHouseholdId: 'h1', setActiveHouseholdId: () => {},
 })
-const view = (placeId: string) => render(<SessionContext.Provider value={session()}><Plan placeId={placeId} /></SessionContext.Provider>)
+const view = (placeId: string) => render(<SessionContext.Provider value={session()}><Need placeId={placeId} /></SessionContext.Provider>)
 
 async function setup() {
   const ntuc = await addPlace(ctx(), 'NTUC'); const malaysia = await addPlace(ctx(), 'Malaysia')
@@ -31,17 +31,42 @@ async function setup() {
   return { ntuc, malaysia, apples, bread }
 }
 
-describe('plan screen header', () => {
-  it('has a short Back button so a long place name keeps its room', async () => {
+describe('default view header and switching', () => {
+  it('is titled "I need something" with a short Back button', async () => {
     const { ntuc } = await setup()
     view(ntuc)
-    await screen.findByRole('heading', { name: /Plan: NTUC/ })
+    await screen.findByRole('heading', { name: 'I need something' })
     fireEvent.click(screen.getByRole('button', { name: /^← Back$/ }))
     await waitFor(() => expect(location.hash).toBe(`#/place/${ntuc}`))
   })
+
+  it('switches to flat search results when typing, and back to the grouped list when the search is cleared', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', '')
+    await addItem(ctx(), { name: 'Soap', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }] })
+    view(place)
+    expect(await screen.findByRole('heading', { name: /Giant/ })).toBeTruthy()
+    const box = screen.getByRole('searchbox', { name: 'Search items' })
+    fireEvent.change(box, { target: { value: 'soa' } })
+    await waitFor(() => expect(screen.queryByRole('heading', { name: /Giant/ })).toBeNull())
+    expect(screen.getByRole('button', { name: /^Soap/ })).toBeTruthy()
+    fireEvent.change(box, { target: { value: '' } })
+    expect(await screen.findByRole('heading', { name: /Giant/ })).toBeTruthy()
+  })
+
+  it('tapping an item under a shop heading files the entry under that shop', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', ''); const watsons = await addShop(ctx(), place, 'Watsons', '')
+    const soap = await addItem(ctx(), { name: 'Soap', categoryId: null, note: '', sources: [{ placeId: place, shopId: watsons }] })
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /^Soap/ }))
+    await screen.findByLabelText('Quantity for Soap')
+    expect((await db.entries.toArray())[0]).toMatchObject({ item_id: soap, shop_id: watsons })
+    expect(giant).toBeTruthy()
+  })
 })
 
-describe('plan screen', () => {
+describe('browsing what can be bought here', () => {
   it('lists what can be bought here without adding anything, and leaves hidden items out', async () => {
     const { ntuc } = await setup()
     view(ntuc)

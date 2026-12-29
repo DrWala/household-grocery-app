@@ -5,7 +5,6 @@ import { Inventory } from './screens/Inventory'
 import { Settings } from './screens/Settings'
 import { PlaceList } from './screens/PlaceList'
 import { Need } from './screens/Need'
-import { Plan } from './screens/Plan'
 import { Finish } from './screens/Finish'
 import { Recent } from './screens/Recent'
 import { Diagnostics } from './screens/Diagnostics'
@@ -29,7 +28,6 @@ function Shell() {
   else if (p[0] === 'settings') screen = <Settings />
   else if (p[0] === 'place' && p[1] && p[2] === 'finish') screen = <Finish placeId={p[1]} />
   else if (p[0] === 'recent') screen = <Recent />
-  else if (p[0] === 'place' && p[1] && p[2] === 'plan') screen = <Plan placeId={p[1]} />
   else if (p[0] === 'place' && p[1]) screen = <PlaceList placeId={p[1]} />
   else if (p[0] === 'need') screen = <Need placeId={p[1]} />
   else if (p[0] === 'diagnostics') screen = <Diagnostics updater={updater} />

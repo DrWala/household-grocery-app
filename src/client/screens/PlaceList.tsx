@@ -71,12 +71,11 @@ export function PlaceList({ placeId }: { placeId: string }) {
       <Top title={place.name as string} sub={`${progress.done} of ${progress.total} done`} backLabel="Lists" onBack={() => go('')} right={null} />
       <div className="progress" aria-hidden><i style={{ width: progress.total ? `${(progress.done / progress.total) * 100}%` : 0 }} /></div>
       <div className="actions">
-        <button className="btn" onClick={() => go(`place/${placeId}/plan`)}>Plan</button>
         <button className="btn" onClick={() => go(`need/${placeId}`)}>I need something</button>
         <button className="btn primary" onClick={() => go(`place/${placeId}/finish`)}>Finish shopping</button>
       </div>
       {error && <div className="notice" role="alert">{error}</div>}
-      {progress.total === 0 && <p className="empty">Nothing on this list yet. Tap "Plan" or "I need something".</p>}
+      {progress.total === 0 && <p className="empty">Nothing on this list yet. Tap "I need something".</p>}
       {(() => {
         const moveBlock = (ids: string[], id: string, overId: string, move: (id: string, idx: number) => Promise<unknown>) => {
           const idx = ids.indexOf(overId)

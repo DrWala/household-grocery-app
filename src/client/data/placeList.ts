@@ -25,7 +25,7 @@ export type PlanItem = {
   item: Row
   sourceId: string
   onThisList: Row | null
-  onOtherList: { placeName: string } | null
+  onOtherList: { placeName: string; entryId: string } | null
   onOtherListQuantity: string
   lastBought: { at: number; placeName: string; person: string } | null
   atHome: string
@@ -127,13 +127,14 @@ export async function loadPlanList(db: GroceryDb, householdId: string, placeId: 
     .map((s) => {
       const item = x.items.get(s.item_id as string)!
       const shopId = (s.shop_id as string) || null
-      const other = open.find((e) => e.item_id === item.id && e.place_id !== placeId)
+      const other = open.find((e) => e.item_id === item.id && e.place_id !== placeId && e.status === 'to_buy')
       const last = cleared.filter((e) => e.item_id === item.id).sort((a, b) => Number(b.cleared_at) - Number(a.cleared_at))[0]
       const lastTick = last ? x.ticks.get(last.id)?.at(-1) : undefined
       const plan: PlanItem = {
         item, sourceId: s.id,
-        onThisList: open.find((e) => e.item_id === item.id && e.place_id === placeId && ((e.shop_id as string) || null) === shopId) ?? null,
-        onOtherList: other ? { placeName: str(x.places.get(other.place_id as string)?.name) } : null,
+        // A waiting entry wins over one already in the basket, so tapping removes the right one.
+        onThisList: [...open].filter((e) => e.item_id === item.id && e.place_id === placeId && ((e.shop_id as string) || null) === shopId).sort((a, b) => Number(b.status === 'to_buy') - Number(a.status === 'to_buy'))[0] ?? null,
+        onOtherList: other ? { placeName: str(x.places.get(other.place_id as string)?.name), entryId: other.id } : null,
         onOtherListQuantity: other ? str(other.quantity) : '',
         lastBought: last ? { at: Number(last.cleared_at), placeName: str(x.places.get(last.place_id as string)?.name), person: memberName(names, str(lastTick?.user_id) || str(last.cleared_by)) } : null,
         atHome: str(item.at_home), atHomeUpdatedAt: typeof item.at_home_updated_at === 'number' ? item.at_home_updated_at : null,

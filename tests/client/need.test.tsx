@@ -227,6 +227,8 @@ describe('choosing the shop within a place', () => {
   it('offers the places shops, with "Any shop" selected, and no shop row for a place without shops', async () => {
     const { sg, other } = await singapore()
     view(sg)
+    expect(screen.queryByRole('group', { name: 'Add under which shop' })).toBeNull() // browsing: the shop headings do this job
+    search('i')
     const group = await shopGroup()
     expect((await within(group).findByRole('button', { name: 'Any shop' })).getAttribute('aria-pressed')).toBe('true')
     expect(within(group).getByRole('button', { name: 'Avighna' })).toBeTruthy()
@@ -238,8 +240,8 @@ describe('choosing the shop within a place', () => {
   it('files a new entry under the chosen shop, even for an item whose usual shop is different', async () => {
     const { sg, avighna, rice } = await singapore()
     view(sg)
-    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'Avighna' }))
     fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
+    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'Avighna' }))
     fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
     await screen.findByLabelText('Quantity for Rice')
     expect((await open())[0]).toMatchObject({ item_id: rice, place_id: sg, shop_id: avighna })
@@ -248,6 +250,7 @@ describe('choosing the shop within a place', () => {
   it('with a shop chosen, lists that shop\'s items first; with Any shop, all of the place\'s items', async () => {
     const { sg } = await singapore()
     view(sg)
+    search('i')
     expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
     fireEvent.click(within(await shopGroup()).getByRole('button', { name: 'NTUC' }))
@@ -258,6 +261,7 @@ describe('choosing the shop within a place', () => {
   it('with Any shop an entry goes under the item\'s usual shop', async () => {
     const { sg, avighna, cauli } = await singapore()
     view(sg)
+    search('cauli')
     fireEvent.click(await screen.findByRole('button', { name: /^Cauliflower/ }))
     await screen.findByLabelText('Quantity for Cauliflower')
     expect((await open())[0]).toMatchObject({ item_id: cauli, shop_id: avighna })
@@ -266,8 +270,8 @@ describe('choosing the shop within a place', () => {
   it('a newly created item goes under the chosen shop', async () => {
     const { sg, ntuc } = await singapore()
     view(sg)
-    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'NTUC' }))
     search('Tofu')
+    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'NTUC' }))
     fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
     await screen.findByLabelText('Quantity for Tofu')
     expect((await open())[0]).toMatchObject({ place_id: sg, shop_id: ntuc })

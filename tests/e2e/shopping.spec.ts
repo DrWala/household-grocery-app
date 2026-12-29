@@ -60,9 +60,9 @@ test('a whole shopping trip works offline, survives closing the browser, and arr
   await createOnList(a.page, 'Offline Mart', 'Rice bag', '5 kg')
   await addItem(a.page, 'Soap', 'Offline Mart')
 
-  // Plan: tap Soap onto the list.
+  // Browse what can be bought here: tap Soap onto the list.
   await openPlace(a.page, 'Offline Mart')
-  await a.page.getByRole('button', { name: 'Plan' }).click()
+  await a.page.getByRole('button', { name: 'I need something' }).click()
   await a.page.getByRole('button', { name: /^Soap/ }).click()
   await expect(a.page.getByLabel('Quantity for Soap')).toBeVisible()
   await a.page.getByRole('button', { name: 'Done' }).click()
