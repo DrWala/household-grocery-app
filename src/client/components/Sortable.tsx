@@ -19,12 +19,13 @@ export function SortableList({ ids, onMove, children }: { ids: string[]; onMove:
 }
 
 /** One draggable row. `children` receives the handle button to place wherever the row wants it. */
-export function SortableRow({ id, label, className = '', children }: { id: string; label: string; className?: string; children: (handle: ReactNode) => ReactNode }) {
+/** `solo` means there is nothing to swap with, so no handle is shown. */
+export function SortableRow({ id, label, className = '', solo = false, children }: { id: string; label: string; className?: string; solo?: boolean; children: (handle: ReactNode) => ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id })
   const handle = <button type="button" ref={setActivatorNodeRef} className="handle" aria-label={`Drag to reorder ${label}`} {...attributes} {...listeners}>⠿</button>
   return (
     <div ref={setNodeRef} className={`${className}${isDragging ? ' sortable-dragging' : ''}`} style={{ transform: CSS.Transform.toString(transform), transition }}>
-      {children(handle)}
+      {children(solo ? null : handle)}
     </div>
   )
 }

@@ -110,7 +110,7 @@ describe('reordering', () => {
     expect(rowNames()).toEqual(['Bread', 'Milk', 'Cheese'])
   })
 
-  it('always shows a drag handle on each entry, shop and category (no separate Reorder mode), with arrows on headings', async () => {
+  it('shows drag handles on entries, categories and shops that have something to swap with, and no arrows', async () => {
     const dairy = await addCategory(ctx(), 'Dairy'); const veg = await addCategory(ctx(), 'Veg')
     const place = await addPlace(ctx(), 'NTUC')
     for (const [name, cat] of [['Milk', dairy], ['Kale', veg]] as const) {
@@ -119,24 +119,32 @@ describe('reordering', () => {
     }
     view(place)
     await screen.findByRole('button', { name: /^Milk/ })
-    expect(screen.queryByRole('button', { name: /^Reorder/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Drag to reorder Milk' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Drag to reorder Dairy' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Move Veg up' }))
-    await waitFor(() => expect(screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent!.replace(/[↑↓⠿]/g, '').replace(/Drag to reorder|Move .* (up|down)/g, ''))).toEqual(['Veg', 'Dairy']))
+    expect(screen.getByRole('button', { name: 'Drag to reorder Veg' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Move .* (up|down)$/ })).toBeNull()
+    // each category holds one entry, so an entry has nothing to swap with
+    expect(screen.queryByRole('button', { name: 'Drag to reorder Milk' })).toBeNull()
   })
 
-  it('shops can be moved too', async () => {
+  it('hides every handle when there is nothing to swap with', async () => {
     const place = await addPlace(ctx(), 'Malaysia')
-    const giant = await addShop(ctx(), place, 'Giant', ''); const watsons = await addShop(ctx(), place, 'Watsons', '')
-    for (const [name, shop] of [['Milk', giant], ['Soap', watsons]] as const) {
-      const item = await addItem(ctx(), { name, categoryId: null, note: '', sources: [{ placeId: place, shopId: shop }] })
-      await addEntry(ctx(), { itemId: item, placeId: place, shopId: shop, quantity: '' })
+    const giant = await addShop(ctx(), place, 'Giant', '')
+    const item = await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ })).toHaveLength(0)
+  })
+
+  it('two entries under one heading can be dragged, so both get handles', async () => {
+    const place = await addPlace(ctx(), 'NTUC')
+    for (const name of ['Milk', 'Eggs']) {
+      const item = await addItem(ctx(), { name, categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
+      await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '' })
     }
     view(place)
-    await screen.findByRole('button', { name: 'Drag to reorder Watsons' })
-    fireEvent.click(screen.getByRole('button', { name: 'Move Watsons up' }))
-    await waitFor(async () => expect((await db.shops.get(watsons))!.position < (await db.shops.get(giant))!.position).toBe(true))
+    expect(await screen.findByRole('button', { name: 'Drag to reorder Milk' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Drag to reorder Eggs' })).toBeTruthy()
   })
 })
 

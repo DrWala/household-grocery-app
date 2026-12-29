@@ -54,7 +54,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
       </>
     )
     const cls = 'entry' + (done ? ' done' : '') + (v.itemHidden ? ' hidden-item' : '')
-    if (where) return <SortableRow key={v.entry.id} id={v.entry.id} label={name} className={cls}>{(handle) => body(handle)}</SortableRow>
+    if (where) return <SortableRow key={v.entry.id} id={v.entry.id} label={name} className={cls} solo={where.itemIds.length < 2}>{(handle) => body(handle)}</SortableRow>
     return <div key={v.entry.id} className={cls}>{body()}</div>
   }
 
@@ -65,13 +65,6 @@ export function PlaceList({ placeId }: { placeId: string }) {
     const ids = itemIdsOf(cat)
     void run(() => moveEntry(c, placeId, g.shopId, from.item.id, ids, ids.indexOf(over.item.id)))
   }
-
-  const arrows = (label: string, move: (to: MoveTo) => Promise<unknown>) => (
-    <span className="head-arrows">
-      <button className="btn small" aria-label={`Move ${label} up`} onClick={() => void run(() => move('up'))}>↑</button>
-      <button className="btn small" aria-label={`Move ${label} down`} onClick={() => void run(() => move('down'))}>↓</button>
-    </span>
-  )
 
   return (
     <>
@@ -89,7 +82,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
           const idx = ids.indexOf(overId)
           if (idx >= 0) void run(() => move(id, idx))
         }
-        const catBlock = (g: ShopGroup, cat: CategoryGroup<EntryView>, catIds: string[], handle: React.ReactNode | null) => {
+        const catBlock = (g: ShopGroup, cat: CategoryGroup<EntryView>, handle: React.ReactNode | null) => {
           const where: Where = { shopId: g.shopId, itemIds: itemIdsOf(cat) }
           return (
             <>
@@ -97,7 +90,6 @@ export function PlaceList({ placeId }: { placeId: string }) {
                 <div className="head-row">
                   {handle}
                   <h4 className="cat-h">{cat.name}</h4>
-                  {cat.categoryId && arrows(cat.name, (to) => moveCategory(c, placeId, g.shopId, cat.categoryId!, catIds, to))}
                 </div>
               )}
               <SortableList ids={cat.entries.map((e) => e.entry.id)} onMove={(id, over) => moveEntryBy(cat, g, id, over)}>{cat.entries.map((e) => row(e, where))}</SortableList>
@@ -112,13 +104,12 @@ export function PlaceList({ placeId }: { placeId: string }) {
                 <div className="head-row">
                   {handle}
                   <Heading note={g.shopNote}>{g.shopName}</Heading>
-                  {g.shopId && arrows(g.shopName, (to) => moveShop(c, placeId, g.shopId!, shopIds, to))}
                 </div>
               )}
               <SortableList ids={catIds} onMove={(id, over) => moveBlock(catIds, id, over, (cid, idx) => moveCategory(c, placeId, g.shopId, cid, catIds, idx))}>
                 {g.categories.map((cat) => cat.categoryId
-                  ? <SortableRow key={cat.categoryId} id={cat.categoryId} label={cat.name} className="cat-block">{(h) => catBlock(g, cat, catIds, h)}</SortableRow>
-                  : <div key="none">{catBlock(g, cat, catIds, null)}</div>)}
+                  ? <SortableRow key={cat.categoryId} id={cat.categoryId} label={cat.name} className="cat-block" solo={catIds.length < 2}>{(h) => catBlock(g, cat, h)}</SortableRow>
+                  : <div key="none">{catBlock(g, cat, null)}</div>)}
               </SortableList>
             </>
           )
@@ -126,7 +117,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
         return (
           <SortableList ids={shopIds} onMove={(id, over) => moveBlock(shopIds, id, over, (sid, idx) => moveShop(c, placeId, sid, shopIds, idx))}>
             {toBuy.map((g) => g.shopId
-              ? <SortableRow key={g.shopId} id={g.shopId} label={g.shopName} className="shop-section">{(h) => <section>{shopBlock(g, h)}</section>}</SortableRow>
+              ? <SortableRow key={g.shopId} id={g.shopId} label={g.shopName} className="shop-section" solo={shopIds.length < 2}>{(h) => <section>{shopBlock(g, h)}</section>}</SortableRow>
               : <section key="none">{shopBlock(g, null)}</section>)}
           </SortableList>
         )
