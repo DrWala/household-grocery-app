@@ -4,7 +4,7 @@ import { sourceId } from '../../shared/sync/schema'
 import type { Op, Row } from '../../shared/sync/types'
 import { mutate } from '../db/mutate'
 import { bottomPosition } from './items'
-import { upsert, ValidationError, type DataCtx } from './ops'
+import { cleanName, upsert, ValidationError, type DataCtx } from './ops'
 
 const send = (c: DataCtx, ops: Op[]) => mutate(c.db, c.householdId, c.userId, ops)
 const live = (r: Row | undefined, c: DataCtx): r is Row => !!r && r.household_id === c.householdId && r.deleted_at === null
@@ -160,3 +160,25 @@ export async function putBack(c: DataCtx, entryId: string): Promise<string> {
 /** Moves an open entry to another place or shop, linking the item there if needed. */
 export const moveToList = (c: DataCtx, entryId: string, placeId: string, shopId: string | null) =>
   finishShopping(c, { clear: [], remove: [], move: [{ id: entryId, placeId, shopId }] })
+
+/** A brand-new item put straight on a list: the item, its link to the place and the entry, saved together. */
+export async function addNewItemToList(c: DataCtx, input: { name: string; categoryId: string | null; placeId: string; shopId: string | null; quantity: string; note?: string }): Promise<{ itemId: string; entryId: string }> {
+  const name = cleanName(input.name)
+  const place = await c.db.places.get(input.placeId)
+  if (!live(place, c) || place.hidden_at) throw new ValidationError('That place is hidden or not there any more.')
+  if (input.shopId) {
+    const shop = await c.db.shops.get(input.shopId)
+    if (!live(shop, c) || shop.hidden_at || shop.place_id !== input.placeId) throw new ValidationError('That shop is hidden or not there any more.')
+  }
+  const itemId = newId()
+  const entryId = newId()
+  await send(c, [
+    upsert('items', itemId, { name, category_id: input.categoryId, note: '', at_home: '', at_home_updated_at: null, hidden_at: null }),
+    upsert('sources', sourceId(itemId, input.placeId, input.shopId), { item_id: itemId, place_id: input.placeId, shop_id: input.shopId ?? '', position: await bottomPosition(c, input.placeId, input.shopId) }),
+    upsert('entries', entryId, {
+      item_id: itemId, place_id: input.placeId, shop_id: input.shopId ?? '', quantity: input.quantity.trim().slice(0, 120), note: (input.note ?? '').trim().slice(0, 500),
+      status: 'to_buy', added_by: c.userId, cleared_at: null, cleared_by: '', clear_reason: '',
+    }),
+  ])
+  return { itemId, entryId }
+}

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addEntry, editEntry, findOpenEntry, finishShopping, moveToList, putBack, removeEntry, setBoughtNote, stillNeedMore, tick, untick } from '../../src/client/data/entries'
+import { addEntry, addNewItemToList, editEntry, findOpenEntry, finishShopping, moveToList, putBack, removeEntry, setBoughtNote, stillNeedMore, tick, untick } from '../../src/client/data/entries'
 import { addItem, hideItem } from '../../src/client/data/items'
 import { addPlace, addShop, hidePlace } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
@@ -257,5 +257,26 @@ describe('moveToList', () => {
     const id = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '1' })
     await moveToList(ctx(), id, other, null)
     expect(await db.entries.get(id)).toMatchObject({ place_id: other, status: 'to_buy' })
+  })
+})
+
+describe('addNewItemToList', () => {
+  it('creates the item, its link to the place and the entry in one transaction', async () => {
+    const place = await addPlace(ctx(), 'NTUC')
+    const before = (await peekBatch(db, 'h1', 100)).length
+    const { itemId, entryId } = await addNewItemToList(ctx(), { name: ' Tofu ', categoryId: null, placeId: place, shopId: null, quantity: '2' })
+    expect((await peekBatch(db, 'h1', 100)).slice(before).map((e) => e.op.table)).toEqual(['items', 'sources', 'entries'])
+    expect(await db.items.get(itemId)).toMatchObject({ name: 'Tofu', hidden_at: null })
+    expect(await db.sources.get(sourceId(itemId, place, null))).toBeDefined()
+    expect(await db.entries.get(entryId)).toMatchObject({ item_id: itemId, place_id: place, quantity: '2', status: 'to_buy' })
+  })
+
+  it('changes nothing when the name is blank or the place is gone', async () => {
+    const place = await addPlace(ctx(), 'NTUC')
+    const before = (await peekBatch(db, 'h1', 100)).length
+    await expect(addNewItemToList(ctx(), { name: ' ', categoryId: null, placeId: place, shopId: null, quantity: '' })).rejects.toThrow(/name/i)
+    await expect(addNewItemToList(ctx(), { name: 'Tofu', categoryId: null, placeId: 'nope', shopId: null, quantity: '' })).rejects.toThrow(/place/i)
+    expect((await peekBatch(db, 'h1', 100)).length).toBe(before)
+    expect(await db.items.count()).toBe(0)
   })
 })

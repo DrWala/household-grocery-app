@@ -4,6 +4,7 @@ import { Lists } from './screens/Lists'
 import { Inventory } from './screens/Inventory'
 import { Settings } from './screens/Settings'
 import { PlaceList } from './screens/PlaceList'
+import { Need } from './screens/Need'
 import { Diagnostics } from './screens/Diagnostics'
 import PrototypeApp from './screens/prototype/PrototypeApp'
 import { Gate } from './auth/Gate'
@@ -24,6 +25,7 @@ function Shell() {
   if (p[0] === 'inventory') screen = <Inventory />
   else if (p[0] === 'settings') screen = <Settings />
   else if (p[0] === 'place' && p[1]) screen = <PlaceList placeId={p[1]} />
+  else if (p[0] === 'need') screen = <Need placeId={p[1]} />
   else if (p[0] === 'diagnostics') screen = <Diagnostics updater={updater} />
   else screen = <Lists />
   const tab = ['inventory', 'settings'].includes(p[0]) ? p[0] : p[0] ? '' : 'lists'
