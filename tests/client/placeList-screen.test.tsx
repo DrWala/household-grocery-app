@@ -236,3 +236,40 @@ describe('keeping the screen awake', () => {
     await waitFor(() => expect(request).toHaveBeenCalled())
   })
 })
+
+describe('the entry Edit sheet', () => {
+  it('keeps a typed quantity when the entry is moved to another list', async () => {
+    const { place } = await listOf(['Milk'])
+    const malaysia = await addPlace(ctx(), 'Malaysia')
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.change(within(sheet).getByLabelText('Quantity'), { target: { value: '5 packs' } })
+    fireEvent.change(within(sheet).getByLabelText('Move to another list'), { target: { value: malaysia } })
+    await waitFor(async () => expect((await db.entries.toArray()).find((e) => e.place_id === malaysia)?.quantity).toBe('5 packs'))
+  })
+
+  it('keeps a typed quantity when the entry is moved to another shop', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', ''); const lotus = await addShop(ctx(), place, 'Lotus', '')
+    const item = await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }, { placeId: place, shopId: lotus }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.change(within(sheet).getByLabelText('Quantity'), { target: { value: '3 tubs' } })
+    fireEvent.change(within(sheet).getByLabelText('Move to another shop'), { target: { value: lotus } })
+    await waitFor(async () => expect((await db.entries.toArray())[0]).toMatchObject({ shop_id: lotus, quantity: '3 tubs' }))
+  })
+
+  it('has Save pinned in the actions area at the bottom', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    const actions = sheet.querySelector('.sheet-actions') as HTMLElement
+    expect(within(actions).getByRole('button', { name: /^save$/i })).toBeTruthy()
+    expect(sheet.lastElementChild).toBe(actions)
+  })
+})
+

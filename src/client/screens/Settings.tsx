@@ -9,13 +9,13 @@ import { go } from '../router'
 import { Top } from '../ui'
 
 /** A small "Are you sure?" strip shown in place of the action until the person answers. */
-function Confirm({ question, yes, onYes, onNo }: { question: ReactNode; yes: string; onYes: () => void; onNo: () => void }) {
+function Confirm({ question, yes, no = 'No, keep it', onYes, onNo }: { question: ReactNode; yes: string; no?: string; onYes: () => void; onNo: () => void }) {
   return (
     <div className="confirm" role="group" aria-label="Confirm">
       <span>{question}</span>
       <div className="row">
         <button className="btn small primary" onClick={onYes}>{yes}</button>
-        <button className="btn small" onClick={onNo}>No, keep it</button>
+        <button className="btn small" onClick={onNo}>{no}</button>
       </div>
     </div>
   )
@@ -98,6 +98,7 @@ export function Settings() {
   const places = usePlaces({ includeHidden: true })
   const categories = useCategories()
   const [place, setPlace] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
   const [cat, setCat] = useState('')
   const placeForm = useAttempt()
   const catForm = useAttempt()
@@ -113,7 +114,6 @@ export function Settings() {
           <button key={h.id} className={session.activeHouseholdId === h.id ? 'on' : ''} onClick={() => { session.setActiveHouseholdId(h.id); go('') }}>{h.name}</button>
         ))}
       </div>
-      <button className="btn" onClick={() => void session.signOut()}>Sign out</button>
 
       <h3 className="shop-h">Places and shops</h3>
       {shown.map((p) => <PlaceCard key={p.id} place={p} />)}
@@ -145,6 +145,11 @@ export function Settings() {
       <h3 className="shop-h">More</h3>
       <button className="card row-btn" onClick={() => alert('CSV import arrives in Phase 5.')}><span className="grow"><b>Import from CSV</b><span className="muted block">Coming in Phase 5</span></span></button>
       <button className="card row-btn" onClick={() => go('diagnostics')}><span className="grow"><b>Diagnostics</b><span className="muted block">Build, sync and error details</span></span></button>
+
+      <h3 className="shop-h">This phone</h3>
+      {signingOut
+        ? <Confirm question="Sign out? Anything not yet synced from this phone is lost, and you will need a new code to come back." yes="Yes, sign out" onYes={() => void session.signOut()} onNo={() => setSigningOut(false)} />
+        : <button className="btn" onClick={() => setSigningOut(true)}>Sign out</button>}
     </>
   )
 }

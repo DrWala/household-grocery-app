@@ -551,3 +551,33 @@ describe('double taps in the item sheet', () => {
   })
 })
 
+describe('the "Added" message in the item sheet', () => {
+  it('has a fixed place under the name that is there before and after, so the chips never jump', async () => {
+    await addPlace(ctx(), 'Singapore')
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    const status = () => within(sheet).getByRole('status', { name: 'Last added' })
+    const name = within(sheet).getByLabelText('Name')
+    expect(status().compareDocumentPosition(within(sheet).getByLabelText('Category')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(name.compareDocumentPosition(status()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.change(name, { target: { value: 'Onions' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save and add another' }))
+    await waitFor(() => expect(status().textContent).toMatch(/Added Onions/))
+    fireEvent.change(name, { target: { value: 'O' } })
+    expect(status()).toBeTruthy()
+  })
+})
+
+describe('sheet and form styling for phones', () => {
+  const css = () => readFileSync('src/client/styles.css', 'utf8')
+  it('puts the sheet buttons side by side, with the main one wider', () => {
+    const rule = css().match(/\.sheet-actions\s*\{[^}]*\}/)![0]
+    expect(rule).toMatch(/flex-direction:\s*row/)
+    expect(css()).toMatch(/\.sheet-actions\s*>\s*\.btn\.primary\s*\{[^}]*flex:\s*2/)
+  })
+  it('uses the brand green for checkboxes', () => {
+    expect(css()).toMatch(/accent-color:\s*var\(--brand\)/)
+  })
+})
+

@@ -25,7 +25,7 @@ describe('grouping (spec 3.4)', () => {
     expect(list.toBuy[0].categories[0].showName).toBe(false)
   })
 
-  it('groups by shop then category, with shop notes, an "Any shop" group last and Uncategorized last', async () => {
+  it('groups by shop then category, with shop notes, an "Any shop" group last and Other last', async () => {
     const place = await addPlace(ctx(), 'Malaysia')
     const giant = await addShop(ctx(), place, 'Giant', 'closes at 10')
     const dairy = await addCategory(ctx(), 'Dairy'); const veg = await addCategory(ctx(), 'Veg')
@@ -36,7 +36,7 @@ describe('grouping (spec 3.4)', () => {
     await mk('Milk', dairy, giant); await mk('Kale', veg, giant); await mk('Misc', null, giant); await mk('Salt', null, null)
     const list = await loadPlaceList(db, 'h1', place, names)
     expect(list.toBuy.map((s) => [s.shopName, s.shopNote, s.showShopName])).toEqual([['Giant', 'closes at 10', true], ['Any shop', '', true]])
-    expect(list.toBuy[0].categories.map((c) => [c.name, c.showName])).toEqual([['Dairy', true], ['Veg', true], ['Uncategorized', true]])
+    expect(list.toBuy[0].categories.map((c) => [c.name, c.showName])).toEqual([['Dairy', true], ['Veg', true], ['Other', true]])
   })
 
   it('reads "8 of 10" progress and puts ticked entries in the basket with the ticker\'s name, oldest tick first', async () => {

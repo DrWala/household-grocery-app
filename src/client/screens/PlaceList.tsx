@@ -151,21 +151,24 @@ function EntrySheet({ view, where, shops, others, onClose, run, move }: {
   const [note, setNote] = useState(view.note)
   const [bought, setBought] = useState('')
   const [rest, setRest] = useState('')
-  const done = (fn: () => Promise<unknown>) => void run(async () => { await fn(); onClose() })
-  const save = () => done(async () => {
-    await editEntry(c, e.id, { ...(qty !== view.quantity ? { quantity: qty } : {}), ...(note !== view.note ? { note } : {}) })
+  const saveEdits = async () => {
+    const patch = { ...(qty !== view.quantity ? { quantity: qty } : {}), ...(note !== view.note ? { note } : {}) }
+    if (Object.keys(patch).length) await editEntry(c, e.id, patch)
     if (inBasket && bought) await setBoughtNote(c, e.id, bought)
-  })
+  }
+  const done = (fn: () => Promise<unknown>) => void run(async () => { await fn(); onClose() })
+  // Moving or "still need more" must not throw away what was just typed, so edits are saved first.
+  const doneKeepingEdits = (fn: () => Promise<unknown>) => done(async () => { await saveEdits(); await fn() })
+  const save = () => done(saveEdits)
   return (
-    <Sheet title={view.item.name as string} onClose={onClose}>
+    <Sheet title={view.item.name as string} onClose={onClose} actions={<button className="btn primary" onClick={save}>Save</button>}>
       <label>Quantity<input value={qty} onChange={(x) => setQty(x.target.value)} placeholder="e.g. 2 packs" /></label>
       <label>Note for this entry<input value={note} onChange={(x) => setNote(x.target.value)} placeholder="e.g. only if on offer" /></label>
       {inBasket && <label>What was actually bought<input value={bought} onChange={(x) => setBought(x.target.value)} placeholder="e.g. got Assam tea instead" /></label>}
       <div className="inline">
         <input value={rest} onChange={(x) => setRest(x.target.value)} placeholder="Still needed, e.g. 1 more" aria-label="Quantity still needed" />
-        <button className="btn" disabled={!rest.trim()} onClick={() => done(() => stillNeedMore(c, e.id, rest))}>Still need more</button>
+        <button className="btn" disabled={!rest.trim()} onClick={() => doneKeepingEdits(() => stillNeedMore(c, e.id, rest))}>Still need more</button>
       </div>
-      <button className="btn primary" onClick={save}>Save</button>
       {where && (
         <div className="inline">
           <button className="btn" onClick={() => void run(() => move('up'))}>Move up</button>
@@ -174,7 +177,7 @@ function EntrySheet({ view, where, shops, others, onClose, run, move }: {
       )}
       {where && shops.length > 0 && (
         <label>Move to another shop
-          <select value={(e.shop_id as string) || ''} onChange={(x) => done(() => moveToList(c, e.id, e.place_id as string, x.target.value || null))}>
+          <select value={(e.shop_id as string) || ''} onChange={(x) => { const to = x.target.value || null; doneKeepingEdits(() => moveToList(c, e.id, e.place_id as string, to)) }}>
             <option value="">Any shop</option>
             {shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
@@ -182,7 +185,7 @@ function EntrySheet({ view, where, shops, others, onClose, run, move }: {
       )}
       {where && others.length > 0 && (
         <label>Move to another list
-          <select value="" onChange={(x) => done(() => moveToList(c, e.id, x.target.value, null))}>
+          <select value="" onChange={(x) => { const to = x.target.value; doneKeepingEdits(() => moveToList(c, e.id, to, null)) }}>
             <option value="">Choose a list…</option>
             {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>

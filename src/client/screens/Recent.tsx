@@ -13,9 +13,10 @@ export function Recent() {
   const c = useDataCtx()
   const list = useRecent()
   const [error, setError] = useState<string | null>(null)
+  const [putBackIds, setPutBackIds] = useState<string[]>([])
   useMembers() // keeps the saved member list fresh
   const back = async (id: string) => {
-    try { await putBack(c, id); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
+    try { await putBack(c, id); setPutBackIds((p) => [...p, id]); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
   return (
     <>
@@ -29,7 +30,9 @@ export function Recent() {
               <h3 className="recent-name">{r.itemName}{r.entry.quantity ? <span className="qty"> · {r.entry.quantity as string}</span> : null}</h3>
               <span className="muted block">{[dateStr(r.at), r.placeName, r.auto ? 'cleared automatically' : r.by].filter(Boolean).join(' · ')}</span>
             </span>
-            <button className="btn small" onClick={() => void back(r.entry.id)}>Put back on list</button>
+            {putBackIds.includes(r.entry.id)
+              ? <button className="btn small" disabled>On the list ✓</button>
+              : <button className="btn small" onClick={() => void back(r.entry.id)}>Put back on list</button>}
           </div>
         ))}
       </div>

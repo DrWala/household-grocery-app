@@ -190,3 +190,16 @@ describe('an item linked under two shops of one place', () => {
   })
 })
 
+describe('an item shown under two shops', () => {
+  it('puts the cursor in the quantity box of the copy that was tapped', async () => {
+    const place = await addPlace(ctx(), 'Singapore')
+    const s1 = await addShop(ctx(), place, 'Avighna', ''); const s2 = await addShop(ctx(), place, 'NTUC', '')
+    await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: s1 }, { placeId: place, shopId: s2 }] })
+    view(place)
+    const rows = await screen.findAllByRole('button', { name: /^Milk/ })
+    fireEvent.click(rows[0])
+    const boxes = await screen.findAllByLabelText('Quantity for Milk')
+    await waitFor(() => expect(document.activeElement).toBe(boxes[0]))
+  })
+})
+

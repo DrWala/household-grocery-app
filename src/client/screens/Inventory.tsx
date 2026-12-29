@@ -174,6 +174,7 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
       <button className={'btn' + (id ? ' primary' : '')} onClick={() => void save()}>Save</button>
     </>}>
       <label>Name<input ref={nameBox} autoFocus value={nameValue} onChange={(e) => { setNameText(e.target.value); setJustAdded('') }} /></label>
+      {!id && <p role="status" aria-label="Last added" className="saved added-note">{justAdded ? `Added ${justAdded}. Type the next name.` : ''}</p>}
       {similar.length > 0 && (
         <div className="notice" role="status">
           <span>Already in your inventory:</span>
@@ -193,7 +194,6 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
           <button className="btn small" onClick={() => void makeCategory()}>Add category</button>
         </div>
       )}
-      {justAdded && <p role="status" className="saved">Added {justAdded}. Type the next name.</p>}
       <h3 className="shop-h">Can be bought at</h3>
       {places.length === 0 && <p className="muted">Add a place in Settings first.</p>}
       {places.map((p) => {

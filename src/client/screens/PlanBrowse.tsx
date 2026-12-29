@@ -28,7 +28,7 @@ export function PlanBrowse({ placeId }: { placeId: string }) {
     const here = it.onThisList
     if (here?.status === 'to_buy') return run(() => removeEntry(c, here.id))
     // Nothing waiting (or only one already in the basket): a new entry is allowed.
-    setJustAdded(it.item.id)
+    setJustAdded(it.sourceId)
     return run(() => addEntry(c, { itemId: it.item.id, placeId, shopId, quantity: '' }))
   }
 
@@ -59,7 +59,7 @@ export function PlanBrowse({ placeId }: { placeId: string }) {
                       <button className="btn small" onClick={() => void run(() => moveToList(c, it.onOtherList!.entryId, placeId, g.shopId))}>Move it to {place.name as string}</button>
                     )}
                     {open && (
-                      <CommitInput className="qty-in" autoFocus={justAdded === it.item.id} placeholder="Quantity" aria-label={`Quantity for ${it.item.name as string}`}
+                      <CommitInput className="qty-in" autoFocus={justAdded === it.sourceId} placeholder="Quantity" aria-label={`Quantity for ${it.item.name as string}`}
                         value={String(here!.quantity ?? '')} onCommit={(text) => void run(() => editEntry(c, here!.id, { quantity: text }))} />
                     )}
                     {atHome && (

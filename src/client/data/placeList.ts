@@ -77,7 +77,7 @@ function groupBy<T extends { shopId: string | null; categoryId: string | null; o
     const byCat = new Map<string, T[]>()
     for (const r of byShop.get(shopKey)!) byCat.set(r.categoryId ?? '', [...(byCat.get(r.categoryId ?? '') ?? []), r])
     const catKeys = [...byCat.keys()].sort((a, b) => {
-      if (a === '' || b === '') return a === '' ? 1 : -1 // Uncategorized last
+      if (a === '' || b === '') return a === '' ? 1 : -1 // Other (no category) last
       const pa = x.catPos.get(categoryPositionId(placeId, shopId, a))?.position as string | undefined
       const pb = x.catPos.get(categoryPositionId(placeId, shopId, b))?.position as string | undefined
       if (pa && pb) return byPosition({ id: a, position: pa }, { id: b, position: pb })
@@ -91,7 +91,7 @@ function groupBy<T extends { shopId: string | null; categoryId: string | null; o
       showShopName: anyShop,
       categories: catKeys.map((catKey) => ({
         categoryId: catKey || null,
-        name: catKey ? str(x.categories.get(catKey)?.name) || 'Uncategorized' : 'Uncategorized',
+        name: catKey ? str(x.categories.get(catKey)?.name) || 'Other' : 'Other',
         showName: catKeys.length > 1,
         entries: byCat.get(catKey)!.sort((a, b) => byPosition(a.order, b.order)).map(make),
       })),

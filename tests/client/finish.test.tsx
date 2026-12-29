@@ -212,3 +212,14 @@ describe('the Mark as bought box in Not bought', () => {
   })
 })
 
+describe('Recently bought feedback', () => {
+  it('after Put back on list, the card says it is on the list and the button is off', async () => {
+    const { entries } = await tenOnNtuc()
+    await tick(ctx(), entries[0]); await finishShopping(ctx(), { clear: [entries[0]], remove: [], move: [] })
+    wrap(<Recent />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Put back on list' }))
+    const done = await screen.findByRole('button', { name: /On the list/ })
+    expect((done as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+

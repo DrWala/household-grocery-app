@@ -159,6 +159,7 @@ describe('Settings screen', () => {
     view(session('h1', { signOut: async () => { out++ } }))
     expect(screen.getByText(/Signed in as Sam/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /sign out/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, sign out' }))
     expect(out).toBe(1)
   })
 })
@@ -187,3 +188,18 @@ describe('categories', () => {
     await waitFor(async () => expect((await db.items.get(item))!.category_id).toBeNull())
   })
 })
+
+describe('Sign out', () => {
+  it('asks first, and only signs out on yes', async () => {
+    let out = 0
+    render(<SessionContext.Provider value={session('h1', { signOut: async () => { out++ } })}><Settings /></SessionContext.Provider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    expect(out).toBe(0)
+    fireEvent.click(await screen.findByRole('button', { name: 'No, keep it' }))
+    expect(out).toBe(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, sign out' }))
+    await waitFor(() => expect(out).toBe(1))
+  })
+})
+
