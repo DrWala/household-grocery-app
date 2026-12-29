@@ -176,21 +176,29 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
       {justAdded && <p role="status" className="saved">Added {justAdded}. Type the next name.</p>}
       <h3 className="shop-h">Can be bought at</h3>
       {places.length === 0 && <p className="muted">Add a place in Settings first.</p>}
-      {places.map((p) => (
-        <div key={p.id}>
-          <label className="check-row">
-            <input type="checkbox" checked={isOn(p.id)} onChange={(e) => setChosen((c) => ({ ...c, ...(e.target.checked ? Object.fromEntries(shops.filter((s) => s.place_id === p.id).map((s) => [keyOf(p.id, s.id), false])) : {}), [keyOf(p.id, '')]: e.target.checked }))} />
-            <span className="name">{name(p)}</span>
-          </label>
-          {shops.filter((s) => s.place_id === p.id).map((s) => (
-            <label key={s.id} className="check-row" style={{ marginLeft: 28 }}>
-              <input type="checkbox" aria-label={`Shop: ${name(s)}`} checked={isOn(p.id, s.id)} onChange={(e) => setChosen((c) => ({ ...c, ...(e.target.checked ? { [keyOf(p.id, '')]: false } : {}), [keyOf(p.id, s.id)]: e.target.checked }))} />
-              <span>{name(s)}</span>
-            </label>
-          ))}
-        </div>
-      ))}
-      <p className="muted">Tick a place for any shop there, or tick particular shops instead. Adding a place here never puts the item on a list. Only a person does that.</p>
+      {places.map((p) => {
+        const placeShops = shops.filter((x) => x.place_id === p.id)
+        return (
+          <div key={p.id} role="group" aria-label={`Bought at ${name(p)}`} className="chip-group">
+            <div className="chip-place">{name(p)}</div>
+            <div className="pick-chips">
+              {placeShops.map((x) => (
+                <label key={x.id} className="pick-chip">
+                  <input type="checkbox" aria-label={`Shop: ${name(x)}`} checked={isOn(p.id, x.id)}
+                    onChange={(e) => setChosen((c) => ({ ...c, ...(e.target.checked ? { [keyOf(p.id, '')]: false } : {}), [keyOf(p.id, x.id)]: e.target.checked }))} />
+                  <span>{name(x)}</span>
+                </label>
+              ))}
+              <label className="pick-chip">
+                <input type="checkbox" aria-label={name(p)} checked={isOn(p.id)}
+                  onChange={(e) => setChosen((c) => ({ ...c, ...(e.target.checked ? Object.fromEntries(placeShops.map((x) => [keyOf(p.id, x.id), false])) : {}), [keyOf(p.id, '')]: e.target.checked }))} />
+                <span>{placeShops.length ? 'Any shop' : 'Buy here'}</span>
+              </label>
+            </div>
+          </div>
+        )
+      })}
+      <p className="muted">Tap "Any shop" for anywhere in that place, or tap particular shops instead. Adding a place here never puts the item on a list. Only a person does that.</p>
       {!showMore && <button className="btn ghost" onClick={() => setMore(true)}>More</button>}
       {showMore && (
         <>
@@ -211,8 +219,8 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
         </>
       )}
       {error && <p role="alert" className="error">{error}</p>}
-      <button className="btn primary" onClick={() => void save()}>Save</button>
-      {!id && <button className="btn" onClick={() => void saveAndAddAnother()}>Save and add another</button>}
+      {!id && <button className="btn primary" onClick={() => void saveAndAddAnother()}>Save and add another</button>}
+      <button className={'btn' + (id ? ' primary' : '')} onClick={() => void save()}>Save</button>
       {id && !hiding && <button className="btn danger" onClick={async () => { const r = await canHide(ctx, 'item', id); setHiding({ blocked: r.ok ? null : r.message }) }}>Hide this item</button>}
       {id && hiding && (
         <div className="notice" role="group" aria-label="Hide this item">

@@ -419,3 +419,54 @@ describe('adding items to the inventory', () => {
     expect(within(sheet).queryByText(/already in your inventory/i)).toBeNull()
   })
 })
+
+describe('where-bought chips in the item sheet', () => {
+  it('groups chips under each place: its shops first, then "Any shop" last; a place without shops is one chip', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    for (const shop of ['Avighna', 'NTUC', 'Wet Market']) await addShop(ctx(), sg, shop, '')
+    await addPlace(ctx(), 'Malaysia')
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    const group = await within(sheet).findByRole('group', { name: 'Bought at Singapore' })
+    const chips = Array.from(group.querySelectorAll('label.pick-chip')).map((l) => l.textContent)
+    expect(chips).toEqual(['Avighna', 'NTUC', 'Wet Market', 'Any shop'])
+    const malaysia = within(sheet).getByRole('group', { name: 'Bought at Malaysia' })
+    expect(Array.from(malaysia.querySelectorAll('label.pick-chip')).map((l) => l.textContent)).toEqual(['Buy here'])
+  })
+
+  it('the chips are real checkboxes, so keyboard and screen readers work', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    await addShop(ctx(), sg, 'NTUC', '')
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    const box = (await within(sheet).findByLabelText('Shop: NTUC')) as HTMLInputElement
+    expect(box.type).toBe('checkbox')
+    expect(box.closest('label')!.classList.contains('pick-chip')).toBe(true)
+  })
+})
+
+describe('save buttons in the item sheet', () => {
+  it('for a new item, "Save and add another" is the main button and comes first, with plain Save as the quieter one', async () => {
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    const again = within(sheet).getByRole('button', { name: 'Save and add another' })
+    const save = within(sheet).getByRole('button', { name: /^save$/i })
+    expect(again.classList.contains('primary')).toBe(true)
+    expect(save.classList.contains('primary')).toBe(false)
+    expect(again.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('when editing, Save stays the main button and there is no add-another', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: sg, shopId: null }] })
+    view(<Inventory />)
+    fireEvent.click(await screen.findByText('Milk'))
+    const sheet = await screen.findByRole('dialog', { name: /edit item/i })
+    expect(within(sheet).getByRole('button', { name: /^save$/i }).classList.contains('primary')).toBe(true)
+    expect(within(sheet).queryByRole('button', { name: 'Save and add another' })).toBeNull()
+  })
+})
+

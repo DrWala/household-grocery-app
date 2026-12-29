@@ -58,7 +58,7 @@ export async function addItem(page: Page, name: string, placeNames: string | str
   await page.getByRole('button', { name: 'Add item', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: /new item/i })
   await sheet.getByLabel('Name').fill(name)
-  for (const placeName of [placeNames].flat()) await sheet.getByLabel(placeName).check()
+  for (const placeName of [placeNames].flat()) await sheet.getByLabel(placeName, { exact: true }).check()
   await sheet.getByRole('button', { name: /^save$/i }).click()
   await page.getByText(name, { exact: true }).first().waitFor()
 }
