@@ -7,6 +7,7 @@ import { ValidationError } from '../data/ops'
 import { moveCategory, moveEntry, moveShop, type MoveTo } from '../data/order'
 import { usePlaceList, type CategoryGroup, type EntryView, type ShopGroup } from '../data/placeList'
 import { ago } from '../format'
+import { usePolling } from '../sync/usePolling'
 import { Heading, Sheet, Top } from '../ui'
 import { go } from '../router'
 
@@ -22,6 +23,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
   const [reorder, setReorder] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useWakeLock()
+  usePolling()
 
   const place = places.find((p) => p.id === placeId)
   const run = async (fn: () => Promise<unknown>) => {

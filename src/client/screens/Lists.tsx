@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { go } from '../router'
+import { usePolling } from '../sync/usePolling'
 import { useItems, useOpenEntries, usePlaces, useShops, useSources } from '../data/hooks'
 
 function PlaceCard({ place, count, toBuy, inBasket }: { place: { id: string; name: string }; count: number; toBuy: number; inBasket: number }) {
@@ -16,6 +17,7 @@ function PlaceCard({ place, count, toBuy, inBasket }: { place: { id: string; nam
 
 /** The shopping lists: one card per place with what is left to buy, plus the quick ways to add something. */
 export function Lists() {
+  usePolling()
   const places = usePlaces()
   const items = useItems()
   const sources = useSources()
