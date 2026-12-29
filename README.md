@@ -8,11 +8,11 @@ Requires Node 22 (`nvm use`).
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Starts the app and API with hot reload at http://localhost:5173 (local database) |
+| `npm run dev` | Starts the app and API with hot reload (local database). Open http://localhost:5173 on this computer, or `http://<your computer's address>:5173` on a phone on the same Wi-Fi |
 | `npm run db:reset` | Wipes the local database and re-applies all migrations |
 | `npm run db:seed` | Loads sample data: two households and four invented people |
 | `npm run admin` | Owner admin tool at http://127.0.0.1:8788 (local data only, this computer only) |
-| `npm run phone` | Builds and serves over plain `http://` on your Wi-Fi for real phones (no offline or install testing) |
+| `npm run phone` | Same idea as `dev` for phones, but serves a finished build (no hot reload) on port 4173. Use it to check the built app. No offline or install testing |
 | `npm test` | Unit and API tests |
 | `npm run test:e2e` | Browser tests against a production-style build |
 | `npm run icons` | Regenerates the app icons |
@@ -24,7 +24,7 @@ Requires Node 22 (`nvm use`).
 3. In the admin tool, People, enter a name and tick a household, then "Create invite". The code and QR are shown once.
 4. In a second browser profile, open the link (`/join#CODE`) or the app, and type the code.
 
-For a real phone, run `npm run phone` and `APP_URL=http://<your computer's address>:4173 npm run admin`, so the QR points at the phone address.
+For a real phone, run `npm run dev` and `APP_URL=http://<your computer's address>:5173 npm run admin`, so the QR points at the phone address (use port 4173 if you run `npm run phone` instead). The phone must be on the same Wi-Fi, and your computer's firewall must allow incoming connections for `node`.
 
 ## Test clock
 
