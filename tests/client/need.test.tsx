@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
-import { addEntry } from '../../src/client/data/entries'
+import { addEntry, tick } from '../../src/client/data/entries'
 import { addItem } from '../../src/client/data/items'
-import { addCategory, addPlace } from '../../src/client/data/places'
+import { addPlace } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 import { Need } from '../../src/client/screens/Need'
 
@@ -30,18 +30,21 @@ async function setup() {
   return { ntuc, malaysia, india, milk, atta, rice }
 }
 const search = (text: string) => fireEvent.change(screen.getByRole('searchbox', { name: /search/i }), { target: { value: text } })
-const pressed = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) }).getAttribute('aria-pressed')
+
+const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
+const open = async () => (await db.entries.toArray()).filter((e) => e.status === 'to_buy')
 
 describe('searching', () => {
   it('finds items with typos ("mlik" finds Milk powder)', async () => {
-    await setup()
-    view()
+    const { ntuc } = await setup()
+    view(ntuc)
+    fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
     search('mlik')
     expect(await screen.findByRole('button', { name: /Milk powder/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Atta flour/ })).toBeNull()
   })
 
-  it('opened from a place, lists that place\'s items first and widens to every item on request', async () => {
+  it("lists that place's items first, A to Z, and widens to every item on request", async () => {
     const { ntuc } = await setup()
     view(ntuc)
     expect(await screen.findByRole('button', { name: /Milk powder/ })).toBeTruthy()
@@ -50,89 +53,96 @@ describe('searching', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All items' }))
     expect(await screen.findByRole('button', { name: /Atta flour/ })).toBeTruthy()
   })
-
-  it('says when an item is already on this list', async () => {
-    const { ntuc, milk } = await setup()
-    await addEntry(ctx(), { itemId: milk, placeId: ntuc, shopId: null, quantity: '1' })
-    view(ntuc)
-    expect((await screen.findByRole('button', { name: /Milk powder/ })).textContent).toMatch(/already on this list/i)
-  })
 })
 
-describe('choosing places', () => {
-  it('preselects the only place an item can be bought, but not when there are several', async () => {
-    await setup()
-    const first = view()
-    search('atta')
-    fireEvent.click(await screen.findByRole('button', { name: /Atta flour/ }))
-    await screen.findByRole('button', { name: /^India/ })
-    expect(pressed('India')).toBe('true')
-    first.unmount()
-    view()
-    search('milk')
-    fireEvent.click(await screen.findByRole('button', { name: /Milk powder/ }))
-    await screen.findByRole('button', { name: /^NTUC/ })
-    expect(pressed('NTUC')).toBe('false'); expect(pressed('Malaysia')).toBe('false')
-  })
-
-  it('adds an entry to each chosen place with its own quantity, and nothing else', async () => {
-    const { ntuc, malaysia, milk } = await setup()
-    view()
-    search('milk')
-    fireEvent.click(await screen.findByRole('button', { name: /Milk powder/ }))
-    fireEvent.click(await screen.findByRole('button', { name: /^NTUC/ }))
-    fireEvent.change(await screen.findByLabelText('Quantity for NTUC'), { target: { value: '2' } })
-    fireEvent.click(screen.getByRole('button', { name: /^Malaysia/ }))
-    fireEvent.change(await screen.findByLabelText('Quantity for Malaysia'), { target: { value: '1 big' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add to 2 lists' }))
-    await waitFor(async () => expect(await db.entries.count()).toBe(2))
-    const rows = await db.entries.toArray()
-    expect(rows.map((e) => [e.item_id, e.place_id, e.quantity]).sort()).toEqual([[milk, ntuc, '2'], [milk, malaysia, '1 big']].sort())
-    expect(await db.items.count()).toBe(3)
-    expect(await db.sources.count()).toBe(4)
-  })
-
-  it('allows a blank quantity and goes to the list afterwards', async () => {
+describe('adding in one screen', () => {
+  it('tapping an item adds it to this list at once and puts the cursor in its quantity box, without leaving the screen', async () => {
     const { ntuc, rice } = await setup()
     view(ntuc)
     fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Add to list' }))
-    await waitFor(async () => expect((await db.entries.toArray())[0]).toMatchObject({ item_id: rice, quantity: '' }))
-    expect(location.hash).toBe(`#/place/${ntuc}`)
+    const qty = await screen.findByLabelText('Quantity for Rice')
+    expect(document.activeElement).toBe(qty)
+    expect((await open()).map((e) => e.item_id)).toEqual([rice])
+    expect(location.hash).not.toBe(`#/place/${ntuc}`)
   })
-})
 
-describe('going back', () => {
-  it('goes to the list it was opened from, or to Lists when opened from the home screen', async () => {
+  it('saves the quantity when leaving the box, and several items can be added in a row', async () => {
+    const { ntuc, milk, rice } = await setup()
+    view(ntuc)
+    fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
+    const qty = await screen.findByLabelText('Quantity for Rice')
+    fireEvent.change(qty, { target: { value: '5 kg' } }); fireEvent.blur(qty)
+    fireEvent.click(screen.getByRole('button', { name: /^Milk powder/ }))
+    await screen.findByLabelText('Quantity for Milk powder')
+    await waitFor(async () => expect((await open()).find((e) => e.item_id === rice)!.quantity).toBe('5 kg'))
+    expect((await open()).map((e) => e.item_id).sort()).toEqual([milk, rice].sort())
+  })
+
+  it('allows a blank quantity', async () => {
     const { ntuc } = await setup()
-    const first = view(ntuc)
-    fireEvent.click(await screen.findByRole('button', { name: /^← Back/ }))
-    expect(location.hash).toBe(`#/place/${ntuc}`)
-    first.unmount()
-    view()
-    fireEvent.click(await screen.findByRole('button', { name: /Lists/ }))
-    expect(location.hash).toBe('#/')
+    view(ntuc)
+    fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
+    await screen.findByLabelText('Quantity for Rice')
+    expect((await open())[0].quantity).toBe('')
+  })
+
+  it('tapping an added item again takes it off the list', async () => {
+    const { ntuc } = await setup()
+    view(ntuc)
+    fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
+    await screen.findByLabelText('Quantity for Rice')
+    fireEvent.click(row('Rice'))
+    await waitFor(async () => expect(await open()).toHaveLength(0))
+    expect(screen.queryByLabelText('Quantity for Rice')).toBeNull()
+  })
+
+  it('puts an item that has several places only on the list being edited', async () => {
+    const { ntuc, malaysia } = await setup()
+    view(ntuc)
+    fireEvent.click(await screen.findByRole('button', { name: /^Milk powder/ }))
+    await screen.findByLabelText('Quantity for Milk powder')
+    expect((await open()).map((e) => e.place_id)).toEqual([ntuc])
+    expect((await open()).some((e) => e.place_id === malaysia)).toBe(false)
+  })
+
+  it('"Done" goes back to the list, and so does Back', async () => {
+    const { ntuc } = await setup()
+    view(ntuc)
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(location.hash).toBe(`#/place/${ntuc}`))
+    location.hash = ''
+    fireEvent.click(screen.getByRole('button', { name: /^← Back$/ }))
+    await waitFor(() => expect(location.hash).toBe(`#/place/${ntuc}`))
   })
 })
 
 describe('duplicates', () => {
-  it('offers to edit the entry already on the same list instead of adding a second', async () => {
+  it('shows an item already on this list as added, with its quantity, and editing it never makes a second entry', async () => {
     const { ntuc, milk } = await setup()
     await addEntry(ctx(), { itemId: milk, placeId: ntuc, shopId: null, quantity: '1' })
     view(ntuc)
-    fireEvent.click(await screen.findByRole('button', { name: /Milk powder/ }))
-    expect((await screen.findByText(/Saving will edit that entry/i))).toBeTruthy()
-    fireEvent.change(await screen.findByLabelText('Quantity for NTUC'), { target: { value: '5' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add to list' }))
-    await waitFor(async () => expect((await db.entries.toArray())[0].quantity).toBe('5'))
-    expect(await db.entries.count()).toBe(1)
+    const qty = (await screen.findByLabelText('Quantity for Milk powder')) as HTMLInputElement
+    expect(qty.value).toBe('1')
+    expect(row('Milk powder').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.change(qty, { target: { value: '5' } }); fireEvent.blur(qty)
+    await waitFor(async () => expect((await open())[0].quantity).toBe('5'))
+    expect(await open()).toHaveLength(1)
+  })
+
+  it('an item only in the basket can be added again as a new entry', async () => {
+    const { ntuc, rice } = await setup()
+    const first = await addEntry(ctx(), { itemId: rice, placeId: ntuc, shopId: null, quantity: '1' })
+    await tick(ctx(), first)
+    view(ntuc)
+    expect((await screen.findByRole('button', { name: /^Rice/ })).textContent).toMatch(/in the basket/i)
+    fireEvent.click(row('Rice'))
+    await waitFor(async () => expect((await db.entries.toArray()).filter((e) => e.item_id === rice)).toHaveLength(2))
   })
 
   it('says when it is on another list and moves it here on request', async () => {
     const { ntuc, malaysia, milk } = await setup()
     const entry = await addEntry(ctx(), { itemId: milk, placeId: ntuc, shopId: null, quantity: '3' })
     view(malaysia)
-    fireEvent.click(await screen.findByRole('button', { name: /Milk powder/ }))
     expect(await screen.findByText(/Already on NTUC list/i)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Move it to Malaysia' }))
     await waitFor(async () => expect((await db.entries.get(entry))!.place_id).toBe(malaysia))
@@ -141,21 +151,36 @@ describe('duplicates', () => {
 })
 
 describe('creating a new item from the same screen', () => {
-  it('creates the item, its place link and the entry together', async () => {
+  it('creates the item, its place link and the entry together, and stays here with the quantity box ready', async () => {
     const { ntuc } = await setup()
-    const dairy = await addCategory(ctx(), 'Dairy')
     view(ntuc)
     search('Tofu')
     fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
-    await screen.findByRole('option', { name: 'Dairy' })
-    fireEvent.change(screen.getByLabelText('Category (optional)'), { target: { value: dairy } })
-    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '2 blocks' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create and add to list' }))
-    await waitFor(async () => expect(await db.entries.count()).toBe(1))
+    const qty = await screen.findByLabelText('Quantity for Tofu')
+    expect(document.activeElement).toBe(qty)
     const item = (await db.items.toArray()).find((i) => i.name === 'Tofu')!
-    expect(item.category_id).toBe(dairy)
-    expect((await db.entries.toArray())[0]).toMatchObject({ item_id: item.id, place_id: ntuc, quantity: '2 blocks' })
+    expect((await open())[0]).toMatchObject({ item_id: item.id, place_id: ntuc })
     expect((await db.sources.toArray()).some((s) => s.item_id === item.id && s.place_id === ntuc)).toBe(true)
-    expect(location.hash).toBe(`#/place/${ntuc}`)
+    expect(location.hash).not.toBe(`#/place/${ntuc}`)
+  })
+})
+
+describe('from the home screen', () => {
+  it('asks which list first, then works the same way', async () => {
+    const { ntuc, rice } = await setup()
+    view()
+    fireEvent.click(await screen.findByRole('button', { name: 'NTUC' }))
+    expect(screen.queryByText(/which list/i)).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
+    await screen.findByLabelText('Quantity for Rice')
+    expect((await open())[0]).toMatchObject({ item_id: rice, place_id: ntuc })
+  })
+
+  it('Back goes to Lists', async () => {
+    await setup()
+    view()
+    await screen.findByText(/which list/i)
+    fireEvent.click(screen.getByRole('button', { name: /^← Lists$/ }))
+    await waitFor(() => expect(location.hash).toBe('#/'))
   })
 })

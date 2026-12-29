@@ -83,8 +83,10 @@ export async function createOnList(page: Page, placeName: string, itemName: stri
   await page.getByRole('button', { name: 'I need something' }).click()
   await page.getByRole('searchbox', { name: 'Search items' }).fill(itemName)
   await page.getByRole('button', { name: new RegExp(`Create "${itemName}"`) }).click()
-  if (quantity) await page.getByLabel('Quantity', { exact: true }).fill(quantity)
-  await page.getByRole('button', { name: 'Create and add to list' }).click()
+  const box = page.getByLabel(`Quantity for ${itemName}`)
+  await box.waitFor()
+  if (quantity) await box.fill(quantity)
+  await page.getByRole('button', { name: 'Done' }).click()
   await page.getByRole('heading', { name: placeName, level: 1 }).waitFor()
   await expect(page.locator('.entry', { hasText: itemName })).toBeVisible()
 }

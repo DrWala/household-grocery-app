@@ -13,9 +13,10 @@ test('an item tagged for two places appears only on the list it was added to, on
   await openPlace(a.page, 'Alpha Malaysia')
   await a.page.getByRole('button', { name: 'I need something' }).click()
   await a.page.getByRole('searchbox', { name: 'Search items' }).fill('mlik')
+  await a.page.getByRole('button', { name: 'All items' }).click()
   await a.page.getByRole('button', { name: /Milk powder/ }).click()
-  await a.page.getByLabel('Quantity for Alpha Malaysia').fill('2 tins')
-  await a.page.getByRole('button', { name: 'Add to list' }).click()
+  await a.page.getByLabel('Quantity for Milk powder').fill('2 tins')
+  await a.page.getByRole('button', { name: 'Done' }).click()
   await expect(entry(a.page, 'Milk powder')).toContainText('2 tins')
 
   await openPlace(a.page, 'Alpha NTUC')
@@ -126,7 +127,8 @@ test('an item moved in the list returns to its place when it is added again, on 
   await a.page.getByRole('button', { name: 'I need something' }).click()
   await a.page.getByRole('searchbox', { name: 'Search items' }).fill('apples')
   await a.page.getByRole('button', { name: /Apples/ }).click()
-  await a.page.getByRole('button', { name: 'Add to list' }).click()
+  await a.page.getByLabel('Quantity for Apples').waitFor()
+  await a.page.getByRole('button', { name: 'Done' }).click()
   await expect.poll(() => shownOrder(a.page)).toEqual(['Bread', 'Apples', 'Cheese'])
 
   await refreshUntil(b.page, async () => { await openPlace(b.page, 'Gamma NTUC'); expect(await shownOrder(b.page)).toEqual(['Bread', 'Apples', 'Cheese']) })
