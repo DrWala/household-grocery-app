@@ -318,3 +318,45 @@ describe('a quick double tap', () => {
     expect((await db.entries.toArray()).filter((e) => e.status === 'to_buy')).toHaveLength(1)
   })
 })
+
+describe('finishing: entries that were ticked but not bought', () => {
+  async function ticked() {
+    const { place, other, milk } = await setup()
+    const rice = await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
+    const a = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '1' })
+    const b = await addEntry(ctx(), { itemId: rice, placeId: place, shopId: null, quantity: '2' })
+    await tick(ctx(), a); await tick(ctx(), b)
+    return { place, other, a, b }
+  }
+  const validTicks = async (id: string) => (await db.ticks.toArray()).filter((t) => t.entry_id === id && t.unticked_at === null)
+
+  it('puts them back under To buy and ends their ticks, while the bought ones clear', async () => {
+    const { a, b } = await ticked()
+    const res = await finishShopping(ctx(), { clear: [a], unbuy: [b], remove: [], move: [] })
+    expect(res.cleared).toBe(1)
+    expect((await db.entries.get(a))!.status).toBe('cleared')
+    expect(await db.entries.get(b)).toMatchObject({ status: 'to_buy', quantity: '2' })
+    expect(await validTicks(b)).toHaveLength(0)
+  })
+
+  it('can be removed or moved to another list in the same step', async () => {
+    const { other, a, b } = await ticked()
+    await finishShopping(ctx(), { clear: [], unbuy: [a, b], remove: [a], move: [{ id: b, placeId: other, shopId: null }] })
+    expect((await db.entries.get(a))!.status).toBe('removed')
+    expect(await db.entries.get(b)).toMatchObject({ status: 'to_buy', place_id: other })
+  })
+
+  it('ignores entries that are not in the basket', async () => {
+    const { place, milk } = await setup()
+    const open = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '' })
+    await finishShopping(ctx(), { clear: [], unbuy: [open], remove: [], move: [] })
+    expect((await db.entries.get(open))!.status).toBe('to_buy')
+    expect(await db.ticks.count()).toBe(0)
+  })
+
+  it('queues only changes the server accepts', async () => {
+    const { other, a, b } = await ticked()
+    await finishShopping(ctx(), { clear: [], unbuy: [a, b], remove: [a], move: [{ id: b, placeId: other, shopId: null }] })
+    for (const e of await peekBatch(db, 'h1', 200)) expect(validateOp(e.op, 'u1')).toMatchObject({ ok: true })
+  })
+})

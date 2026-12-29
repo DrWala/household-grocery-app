@@ -134,6 +134,8 @@ export async function stillNeedMore(c: DataCtx, entryId: string, remaining: stri
 
 export type FinishPlan = {
   clear: string[]
+  /** In the basket but not actually bought: their ticks end and they go back under To buy (then remove/move may apply). */
+  unbuy?: string[]
   remove: string[]
   move: Array<{ id: string; placeId: string; shopId: string | null }>
 }
@@ -153,13 +155,21 @@ export async function finishShopping(c: DataCtx, plan: FinishPlan): Promise<{ cl
     ops.push(upsert('entries', id, { status: 'cleared', cleared_at: at, cleared_by: c.userId, clear_reason: 'finished' }))
     cleared++
   }
+  const unbought = new Set<string>()
+  for (const id of plan.unbuy ?? []) {
+    const e = await c.db.entries.get(id)
+    if (!live(e, c) || e.status !== 'in_basket') continue
+    unbought.add(id)
+    for (const t of await validTicks(c, id)) ops.push(upsert('ticks', t.id, { unticked_at: at }))
+    if (!plan.remove.includes(id)) ops.push(upsert('entries', id, { status: 'to_buy' }))
+  }
   for (const id of plan.remove) {
     const e = await c.db.entries.get(id)
     if (live(e, c) && e.status !== 'cleared') ops.push(upsert('entries', id, { status: 'removed' }))
   }
   for (const m of plan.move) {
     const e = await c.db.entries.get(m.id)
-    if (!live(e, c) || e.status !== 'to_buy') continue
+    if (!live(e, c) || (e.status !== 'to_buy' && !unbought.has(m.id))) continue
     await check(c, e.item_id as string, m.placeId, m.shopId)
     ops.push(...(await sourceOpIfMissing(c, e.item_id as string, m.placeId, m.shopId)))
     ops.push(upsert('entries', m.id, { place_id: m.placeId, shop_id: m.shopId ?? '' }))

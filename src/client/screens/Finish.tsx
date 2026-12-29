@@ -29,13 +29,18 @@ export function Finish({ placeId }: { placeId: string }) {
   const selected = picked ?? new Set(mine.map((e) => e.entry.id))
   const toggle = (id: string) => { const next = new Set(selected); if (next.has(id)) next.delete(id); else next.add(id); setPicked(next) }
   const chosen = basket.filter((e) => selected.has(e.entry.id))
+  const boughtMine = mine.filter((e) => selected.has(e.entry.id))
+  // Your own ticks that you un-select were not bought after all: they join the Not bought group.
+  const leftOut = mine.filter((e) => !selected.has(e.entry.id))
+  const notBought = [...unbought, ...leftOut]
 
   const confirm = async () => {
     try {
       await finishShopping(c, {
         clear: chosen.map((e) => e.entry.id),
-        remove: unbought.filter((e) => plan[e.entry.id] === 'remove').map((e) => e.entry.id),
-        move: unbought.filter((e) => plan[e.entry.id] && plan[e.entry.id] !== 'keep' && plan[e.entry.id] !== 'remove').map((e) => ({ id: e.entry.id, placeId: plan[e.entry.id], shopId: null })),
+        unbuy: leftOut.map((e) => e.entry.id),
+        remove: notBought.filter((e) => plan[e.entry.id] === 'remove').map((e) => e.entry.id),
+        move: notBought.filter((e) => plan[e.entry.id] && plan[e.entry.id] !== 'keep' && plan[e.entry.id] !== 'remove').map((e) => ({ id: e.entry.id, placeId: plan[e.entry.id], shopId: null })),
       })
       go(`place/${placeId}`)
     } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
@@ -57,18 +62,21 @@ export function Finish({ placeId }: { placeId: string }) {
       {error && <div className="notice" role="alert">{error}</div>}
       <h3 className="shop-h">Bought</h3>
       <h4 className="cat-h">Your ticks</h4>
-      {mine.length ? mine.map((e) => line(e, false)) : <p className="empty">You haven't ticked anything here.</p>}
+      {boughtMine.length ? boughtMine.map((e) => line(e, false)) : <p className="empty">{mine.length ? 'Nothing chosen as bought.' : "You haven't ticked anything here."}</p>}
       {others.length > 0 && (
         <>
           <h4 className="cat-h">Ticked by other people (tap to include)</h4>
           {others.map((e) => line(e, true))}
         </>
       )}
-      <h3 className="shop-h">Not bought ({unbought.length})</h3>
-      {unbought.length === 0 && <p className="empty">Everything on the list was ticked.</p>}
-      {unbought.map((e) => (
+      <h3 className="shop-h">Not bought ({notBought.length})</h3>
+      {notBought.length === 0 && <p className="empty">Everything on the list was ticked.</p>}
+      {notBought.map((e) => (
         <div key={e.entry.id} className="check-row col">
-          <span className="name">{e.item.name as string}{e.quantity && <span className="qty"> · {e.quantity}</span>}</span>
+          <span className="grow">
+            {leftOut.includes(e) && <input type="checkbox" checked={false} aria-label={`Mark ${e.item.name as string} as bought`} onChange={() => toggle(e.entry.id)} />}{' '}
+            <span className="name">{e.item.name as string}{e.quantity && <span className="qty"> · {e.quantity}</span>}</span>
+          </span>
           <select aria-label={`What to do with ${e.item.name as string}`} value={plan[e.entry.id] ?? 'keep'} onChange={(x) => setPlan((p) => ({ ...p, [e.entry.id]: x.target.value }))}>
             <option value="keep">Keep on this list</option>
             <option value="remove">Remove from list</option>

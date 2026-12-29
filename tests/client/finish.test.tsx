@@ -64,7 +64,7 @@ describe('finishing a shop', () => {
     expect(await statusOf(entries[4])).toBe('in_basket')
   })
 
-  it('clears another person\'s tick when you choose it, and leaves one you deselect', async () => {
+  it('clears another person\'s tick when you choose it, and puts one of yours you deselect back on the list', async () => {
     const { place, entries } = await tenOnNtuc()
     await tick(ctx('u1'), entries[0]); await tick(ctx('u1'), entries[1]); await tick(ctx('u2'), entries[2])
     wrap(<Finish placeId={place} />)
@@ -73,7 +73,7 @@ describe('finishing a shop', () => {
     fireEvent.click(checkbox('Item 2'))
     fireEvent.click(await screen.findByRole('button', { name: 'Clear 2 bought items' }))
     await waitFor(async () => expect(await statusOf(entries[0])).toBe('cleared'))
-    expect(await statusOf(entries[1])).toBe('in_basket')
+    expect(await statusOf(entries[1])).toBe('to_buy')
     expect(await statusOf(entries[2])).toBe('cleared')
   })
 
@@ -161,5 +161,39 @@ describe('finish header', () => {
     await screen.findByText('NTUC')
     fireEvent.click(screen.getByRole('button', { name: /^← Back$/ }))
     await waitFor(() => expect(location.hash).toBe(`#/place/${place}`))
+  })
+})
+
+describe('unticking on the finish screen', () => {
+  it('moves an item you un-select into Not bought, and confirming puts it back on the list', async () => {
+    const { place, entries } = await tenOnNtuc()
+    for (const id of entries.slice(0, 3)) await tick(ctx(), id)
+    wrap(<Finish placeId={place} />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Item 2/ }))
+    expect(await screen.findByText('Not bought (8)')).toBeTruthy()
+    expect(screen.getByLabelText('What to do with Item 2')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear 2 bought items' }))
+    await waitFor(async () => expect((await db.entries.get(entries[2]))!.status).toBe('to_buy'))
+    expect(await statusOf(entries[0])).toBe('cleared')
+    expect((await db.ticks.toArray()).filter((t) => t.entry_id === entries[2] && t.unticked_at === null)).toHaveLength(0)
+  })
+
+  it('lets it be marked as bought again from the Not bought group', async () => {
+    const { place, entries } = await tenOnNtuc()
+    await tick(ctx(), entries[0])
+    wrap(<Finish placeId={place} />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Item 0/ }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Mark Item 0 as bought' }))
+    expect(await screen.findByRole('button', { name: 'Clear 1 bought item' })).toBeTruthy()
+    expect(screen.getByText('Not bought (9)')).toBeTruthy()
+  })
+
+  it('keeps other people\'s ticks in their own group when they are left out', async () => {
+    const { place, entries } = await tenOnNtuc()
+    await tick(ctx('u2'), entries[0])
+    wrap(<Finish placeId={place} />)
+    await screen.findByText(/Ticked by other people/)
+    expect(screen.getByText('Not bought (9)')).toBeTruthy()
+    expect(checkbox('Item 0').checked).toBe(false)
   })
 })
