@@ -4,6 +4,7 @@ import { CodeEntry } from '../../src/client/auth/CodeEntry'
 import { Gate } from '../../src/client/auth/Gate'
 import { Join } from '../../src/client/auth/Join'
 import { useSession } from '../../src/client/auth/session'
+import { GroceryDb } from '../../src/client/db/db'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const stubFetch = (impl: (url: string, init?: RequestInit) => Response | Promise<Response>) => {
@@ -101,9 +102,9 @@ describe('Gate', () => {
     expect(await screen.findByText('Hello Sam: Our home, Weekend flat')).toBeTruthy()
   })
 
-  it('offers a retry when the server is unreachable', async () => {
+  it('offers a retry when the server is unreachable and nobody has logged in on this phone', async () => {
     stubFetch(() => { throw new TypeError('offline') })
-    render(<Gate><Who /></Gate>)
+    render(<Gate db={new GroceryDb(`fresh-${Math.random()}`)}><Who /></Gate>)
     expect(await screen.findByRole('button', { name: /try again/i })).toBeTruthy()
   })
 })

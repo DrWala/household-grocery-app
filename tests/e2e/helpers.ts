@@ -1,0 +1,64 @@
+/// <reference lib="dom" />
+import { execSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { type APIRequestContext, type BrowserContext, chromium, type Page } from '@playwright/test'
+
+export const ADMIN = 'http://127.0.0.1:8789'
+export const APP = 'http://localhost:4173'
+export const CODE = /[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{3}/
+/** The build number the test app was built with (the commit count, as in vite.config.ts). */
+export const APP_BUILD = Number(execSync('git rev-list --count HEAD').toString().trim()) || 0
+
+export const adminPost = (request: APIRequestContext, p: string, form: Record<string, string>) =>
+  request.post(`${ADMIN}${p}`, { form, headers: { origin: ADMIN }, maxRedirects: 0 })
+
+export async function newInvite(request: APIRequestContext, name: string, household = 'h-home') {
+  const html = await (await adminPost(request, '/people', { name, households: household })).text()
+  return html.match(CODE)![0]
+}
+
+/** A browser profile on disk: closing and reopening it is like closing and reopening a browser. */
+export const profile = (dir: string) => chromium.launchPersistentContext(dir, { baseURL: APP })
+export const newProfileDir = () => mkdtempSync(path.join(tmpdir(), 'profile-'))
+
+export async function joinWithCode(ctx: BrowserContext, code: string): Promise<Page> {
+  const page = ctx.pages()[0] ?? (await ctx.newPage())
+  await page.goto('/')
+  await page.getByLabel(/your code/i).fill(code.toLowerCase().replace(/-/g, ' '))
+  await page.getByRole('button', { name: /^join/i }).click()
+  await page.getByRole('heading', { name: /shopping lists/i }).waitFor()
+  // Let the service worker finish installing, so the app can open offline later.
+  await page.evaluate(() => navigator.serviceWorker.ready)
+  return page
+}
+
+/** Creates a person in "Our home", joins a fresh browser profile as them and returns it. */
+export async function signedInProfile(request: APIRequestContext, name: string) {
+  const dir = newProfileDir()
+  const ctx = await profile(dir)
+  const page = await joinWithCode(ctx, await newInvite(request, name))
+  return { dir, ctx, page }
+}
+
+export async function openTab(page: Page, tab: 'Lists' | 'Inventory' | 'Settings') {
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: tab }).click()
+}
+
+export async function addPlace(page: Page, name: string) {
+  await openTab(page, 'Settings')
+  await page.getByLabel('New place name').fill(name)
+  await page.getByRole('button', { name: /add place/i }).click()
+  await page.getByText(name, { exact: true }).first().waitFor()
+}
+
+export async function addItem(page: Page, name: string, placeName: string) {
+  await openTab(page, 'Inventory')
+  await page.getByRole('button', { name: /add item/i }).click()
+  const sheet = page.getByRole('dialog', { name: /new item/i })
+  await sheet.getByLabel('Name').fill(name)
+  await sheet.getByLabel(placeName).check()
+  await sheet.getByRole('button', { name: /^save$/i }).click()
+  await page.getByText(name, { exact: true }).first().waitFor()
+}

@@ -1,6 +1,6 @@
-import { useApp } from '../store'
-import { dateStr, itemOf, placeOf } from '../helpers'
-import { Top } from '../ui'
+import { useApp } from './store'
+import { dateStr, itemOf, placeOf } from './helpers'
+import { Top } from '../../ui'
 
 export function Recent() {
   const { d, go: act, nameOf } = useApp()

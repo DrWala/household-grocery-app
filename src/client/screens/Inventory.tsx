@@ -1,67 +1,123 @@
 import { useState } from 'react'
-import { useApp } from '../store'
+import { fuzzyFilter } from '../../shared/fuzzy'
+import type { Row } from '../../shared/sync/types'
+import { useCategories, useDataCtx, useItems, usePlaces, useSources } from '../data/hooks'
+import { addItem, editItem, hideItem, linkSource, unlinkSource } from '../data/items'
+import { ValidationError } from '../data/ops'
 import { Sheet, Top } from '../ui'
-import { go } from '../router'
-import { placeOf } from '../helpers'
+
+const name = (r: Row) => r.name as string
 
 export function Inventory() {
-  const { d, go: act } = useApp()
+  const items = useItems()
+  const places = usePlaces()
+  const categories = useCategories()
+  const sources = useSources()
   const [q, setQ] = useState('')
   const [by, setBy] = useState<'category' | 'place'>('category')
-  const [edit, setEdit] = useState<string | null>(null)
-  const items = d.items.filter((i) => i.name.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name))
+  const [edit, setEdit] = useState<string | 'new' | null>(null)
+
+  const found = fuzzyFilter(items, name, q).sort((a, b) => (q.trim() ? 0 : name(a).localeCompare(name(b), 'en')))
+  const placesOf = (itemId: string) => places.filter((p) => sources.some((s) => s.item_id === itemId && s.place_id === p.id))
   const groups = by === 'category'
-    ? [...d.categories.map((c) => ({ name: c.name, items: items.filter((i) => i.categoryId === c.id) })), { name: 'Other', items: items.filter((i) => !i.categoryId) }]
-    : d.places.map((p) => ({ name: p.name, items: items.filter((i) => d.sources.some((s) => s.itemId === i.id && s.placeId === p.id)) }))
+    ? [...categories.map((c) => ({ key: c.id, name: name(c), items: found.filter((i) => i.category_id === c.id) })),
+       { key: 'other', name: 'Other', items: found.filter((i) => !i.category_id || !categories.some((c) => c.id === i.category_id)) }]
+    : places.map((p) => ({ key: p.id, name: name(p), items: found.filter((i) => sources.some((s) => s.item_id === i.id && s.place_id === p.id)) }))
+
   return (
     <>
-      <Top title="Inventory" sub={`${d.items.length} items`} backLabel={null} right={<button className="btn small primary" onClick={() => go('need')}>Add item</button>} />
+      <Top title="Inventory" sub={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} backLabel={null} right={<button className="btn small primary" onClick={() => setEdit('new')}>Add item</button>} />
       <input className="search" type="search" placeholder="Search the inventory" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the inventory" />
       <div className="seg" role="group" aria-label="Browse by">
         <button className={by === 'category' ? 'on' : ''} onClick={() => setBy('category')}>By category</button>
         <button className={by === 'place' ? 'on' : ''} onClick={() => setBy('place')}>By place</button>
       </div>
       {groups.filter((g) => g.items.length).map((g) => (
-        <section key={g.name}>
+        <section key={g.key}>
           <h3 className="shop-h">{g.name}</h3>
           {g.items.map((i) => (
             <button key={i.id} className="card row-btn" onClick={() => setEdit(i.id)}>
-              <span className="grow"><b>{i.name}</b>
-                <span className="muted block">{[...new Set(d.sources.filter((s) => s.itemId === i.id).map((s) => placeOf(d, s.placeId).name))].join(', ') || 'No places'}</span>
+              <span className="grow"><b>{name(i)}</b>
+                <span className="muted block">{placesOf(i.id).map(name).join(', ') || 'No places'}</span>
               </span>
               <span className="muted">Edit</span>
             </button>
           ))}
         </section>
       ))}
-      {edit && <Edit id={edit} onClose={() => setEdit(null)} act={act} />}
+      {items.length === 0 && <p className="empty">No items yet. Tap Add item to start your inventory.</p>}
+      {edit && <ItemSheet id={edit === 'new' ? null : edit} onClose={() => setEdit(null)} />}
     </>
   )
 }
 
-function Edit({ id, onClose, act }: { id: string; onClose: () => void; act: ReturnType<typeof useApp>['go'] }) {
-  const { d } = useApp()
-  const it = d.items.find((i) => i.id === id)!
+function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const ctx = useDataCtx()
+  const items = useItems({ includeHidden: true })
+  const places = usePlaces()
+  const categories = useCategories()
+  const sources = useSources()
+  const existing = id ? items.find((i) => i.id === id) : undefined
+  const [nameText, setNameText] = useState<string | null>(null)
+  const [noteText, setNoteText] = useState<string | null>(null)
+  const [category, setCategory] = useState<string | null | undefined>(undefined)
+  const [chosen, setChosen] = useState<Record<string, boolean>>({})
+  const [error, setError] = useState('')
+
+  const nameValue = nameText ?? (existing ? name(existing) : '')
+  const noteValue = noteText ?? ((existing?.note as string | undefined) ?? '')
+  const categoryValue = category !== undefined ? category : ((existing?.category_id as string | null | undefined) ?? null)
+  const linked = (placeId: string) => (id ? sources.some((s) => s.item_id === id && s.place_id === placeId && (s.shop_id as string) === '') : false)
+  const isOn = (placeId: string) => chosen[placeId] ?? linked(placeId)
+
+  const save = async () => {
+    try {
+      if (!id) {
+        await addItem(ctx, {
+          name: nameValue, categoryId: categoryValue, note: noteValue,
+          sources: places.filter((p) => isOn(p.id)).map((p) => ({ placeId: p.id, shopId: null })),
+        })
+      } else {
+        // Only what this person changed is sent, so someone else's edit to another field is never overwritten.
+        const patch: { name?: string; categoryId?: string | null; note?: string } = {}
+        if (nameValue !== name(existing!)) patch.name = nameValue
+        if (categoryValue !== ((existing!.category_id as string | null) ?? null)) patch.categoryId = categoryValue
+        if (noteValue !== ((existing!.note as string) ?? '')) patch.note = noteValue
+        if (Object.keys(patch).length) await editItem(ctx, id, patch)
+        for (const p of places) {
+          if (isOn(p.id) && !linked(p.id)) await linkSource(ctx, id, p.id, null)
+          if (!isOn(p.id) && linked(p.id)) await unlinkSource(ctx, id, p.id, null)
+        }
+      }
+      onClose()
+    } catch (e) {
+      if (e instanceof ValidationError) setError(e.message)
+      else throw e
+    }
+  }
+
   return (
-    <Sheet title="Edit item" onClose={onClose}>
-      <label>Name<input value={it.name} onChange={(e) => act({ t: 'editItem', id, patch: { name: e.target.value } })} /></label>
+    <Sheet title={id ? 'Edit item' : 'New item'} onClose={onClose}>
+      <label>Name<input value={nameValue} onChange={(e) => setNameText(e.target.value)} /></label>
       <label>Category
-        <select value={it.categoryId ?? ''} onChange={(e) => act({ t: 'editItem', id, patch: { categoryId: e.target.value || null } })}>
+        <select value={categoryValue ?? ''} onChange={(e) => setCategory(e.target.value || null)}>
           <option value="">None</option>
-          {d.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {categories.map((c) => <option key={c.id} value={c.id}>{name(c)}</option>)}
         </select>
       </label>
-      <label>Item note<input value={it.note} onChange={(e) => act({ t: 'editItem', id, patch: { note: e.target.value } })} placeholder="Always shown on the list" /></label>
+      <label>Item note<input value={noteValue} onChange={(e) => setNoteText(e.target.value)} placeholder="Always shown on the list" /></label>
       <h3 className="shop-h">Can be bought at</h3>
-      {d.places.map((p) => (
+      {places.length === 0 && <p className="muted">Add a place in Settings first.</p>}
+      {places.map((p) => (
         <label key={p.id} className="check-row">
-          <input type="checkbox" checked={d.sources.some((s) => s.itemId === id && s.placeId === p.id)}
-            onChange={() => act({ t: 'toggleSource', itemId: id, placeId: p.id, shopId: null })} />
-          <span className="name">{p.name}</span>
+          <input type="checkbox" checked={isOn(p.id)} onChange={(e) => setChosen((c) => ({ ...c, [p.id]: e.target.checked }))} />
+          <span className="name">{name(p)}</span>
         </label>
       ))}
-      <p className="muted">Adding a place here never puts the item on that list. Only a person does that.</p>
-      <button className="btn primary" onClick={onClose}>Done</button>
+      <p className="muted">Adding a place here never puts the item on a list. Only a person does that.</p>
+      {error && <p role="alert" className="error">{error}</p>}
+      <button className="btn primary" onClick={() => void save()}>Save</button>
+      {id && <button className="btn danger" onClick={async () => { await hideItem(ctx, id); onClose() }}>Hide this item</button>}
     </Sheet>
   )
 }

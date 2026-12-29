@@ -157,3 +157,77 @@ describe('qr code', () => {
     expect(out?.data).not.toContain('127.0.0.1')
   })
 })
+
+describe('minimum version page', () => {
+  it('shows the current build and the minimum', async () => {
+    await env.DB.prepare('UPDATE app_config SET current_build = 40, minimum_build = 10').run()
+    const html = await (await get('/version')).text()
+    expect(html).toContain('Current version')
+    expect(html).toMatch(/Current version[^0-9]*40/)
+    expect(html).toMatch(/Minimum version[^0-9]*10/)
+  })
+
+  it('sets the minimum', async () => {
+    await env.DB.prepare('UPDATE app_config SET current_build = 40').run()
+    const res = await post('/version', { minimum: '25' })
+    expect(res.status).toBe(303)
+    expect((await env.DB.prepare('SELECT minimum_build AS m FROM app_config').first<{ m: number }>())!.m).toBe(25)
+  })
+
+  it('refuses a minimum above the current build with a readable message', async () => {
+    await env.DB.prepare('UPDATE app_config SET current_build = 40').run()
+    const res = await post('/version', { minimum: '41' })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toMatch(/higher than the current version/i)
+    expect((await env.DB.prepare('SELECT minimum_build AS m FROM app_config').first<{ m: number }>())!.m).toBe(0)
+  })
+
+  it('is linked from the menu', async () => {
+    expect(await (await get('/')).text()).toContain('href="/version"')
+  })
+})
+
+describe('logs page', () => {
+  const add = (id: string, userId: string, sessionId: string, build: number, event: string, level = 'warn', at = T0) =>
+    env.DB.prepare('INSERT INTO logs (id, user_id, session_id, build_number, level, event, details, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(id, userId, sessionId, build, level, event, JSON.stringify({ status: 500 }), at).run()
+
+  it('lists events with the person, device, build and time', async () => {
+    await seedAccounts(env.DB)
+    const token = await createSession(env.DB, { userId: 'u-sam', deviceLabel: 'iPhone (installed app)', build: 12, now: T0 })
+    expect(token).toBeTruthy()
+    const sid = (await env.DB.prepare("SELECT id FROM sessions WHERE user_id = 'u-sam'").first<{ id: string }>())!.id
+    await add('l1', 'u-sam', sid, 12, 'sync.failed')
+    const html = await (await get('/logs')).text()
+    expect(html).toContain('Sam')
+    expect(html).toContain('iPhone (installed app)')
+    expect(html).toContain('sync.failed')
+    expect(html).toContain('>12<')
+    expect(html).toContain('status')
+  })
+
+  it('filters by person and by build', async () => {
+    await seedAccounts(env.DB)
+    await add('l1', 'u-sam', 's1', 12, 'sync.failed')
+    await add('l2', 'u-dad', 's2', 13, 'client.error', 'error')
+    const dad = await (await get('/logs?person=u-dad')).text()
+    expect(dad).toContain('client.error')
+    expect(dad).not.toContain('sync.failed')
+    const build12 = await (await get('/logs?build=12')).text()
+    expect(build12).toContain('sync.failed')
+    expect(build12).not.toContain('client.error')
+  })
+
+  it('escapes what a device sent', async () => {
+    await seedAccounts(env.DB)
+    await env.DB.prepare('INSERT INTO logs (id, user_id, level, event, details, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind('x', 'u-sam', 'warn', 'a.b', JSON.stringify({ why: '<script>alert(1)</script>' }), T0).run()
+    const html = await (await get('/logs')).text()
+    expect(html).not.toContain('<script>alert(1)')
+    expect(html).toContain('&lt;script&gt;')
+  })
+
+  it('is linked from the menu', async () => {
+    expect(await (await get('/')).text()).toContain('href="/logs"')
+  })
+})

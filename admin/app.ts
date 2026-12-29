@@ -5,7 +5,8 @@ import {
 } from '../src/server/accounts'
 import { serverNow, setClockOffset } from '../src/server/clock'
 import { cancelInvite } from '../src/server/invites'
-import { listHouseholds, listInvites, listPeople } from './queries'
+import { getCurrentBuild, getMinimumBuild, setMinimumBuild } from '../src/server/sync/config'
+import { listHouseholds, listInvites, listLogs, listPeople } from './queries'
 import { qrSvg } from './qr'
 import { esc, layout, when } from './views'
 
@@ -32,7 +33,7 @@ export function createAdminApp(db: D1Database, opts: { appUrl: string }) {
   }
 
   app.get('/', (c) => c.html(page('Admin', `<p>Manage households, people and invites on this computer.</p>
-<ul><li><a href="/households">Households</a></li><li><a href="/people">People</a></li><li><a href="/invites">Invites</a></li><li><a href="/devices">Devices</a></li></ul>`)))
+<ul><li><a href="/households">Households</a></li><li><a href="/people">People</a></li><li><a href="/invites">Invites</a></li><li><a href="/devices">Devices</a></li><li><a href="/logs">Logs</a></li><li><a href="/version">Minimum version</a></li></ul>`)))
 
   // Households
   app.get('/households', async (c) => {
@@ -120,6 +121,34 @@ ${others.length ? `<form class="inline" method="post" action="/people/${esc(p.id
   app.post('/devices/:userId/sign-out', async (c) => {
     await signOutEverywhere(db, c.req.param('userId'), await serverNow(db))
     return c.redirect('/devices', 303)
+  })
+
+  // Logs sent by the phones (30 days kept). Everything shown here is escaped: devices write it.
+  app.get('/logs', async (c) => {
+    const person = c.req.query('person') || undefined
+    const buildText = c.req.query('build')
+    const build = buildText && Number.isInteger(Number(buildText)) ? Number(buildText) : undefined
+    const people = (await listPeople(db)).filter((p) => !p.removedAt)
+    const rows = (await listLogs(db, { person, build })).map((l) => `<tr><td>${esc(when(l.createdAt))}</td><td>${esc(l.person ?? '')}</td><td>${esc(l.device ?? '')}</td><td>${esc(l.build ?? '')}</td><td>${esc(l.level)}</td><td>${esc(l.event)}</td><td class="muted">${esc(l.details ?? '')}</td></tr>`).join('')
+    const options = people.map((p) => `<option value="${esc(p.id)}"${p.id === person ? ' selected' : ''}>${esc(p.name)}</option>`).join('')
+    return c.html(page('Logs', `<form method="get" action="/logs">Person <select name="person"><option value="">Everyone</option>${options}</select>
+ Build <input name="build" type="number" min="0" value="${esc(build ?? '')}" style="width:6em"> <button>Filter</button></form>
+<table><tr><th>When</th><th>Person</th><th>Device</th><th>Build</th><th>Level</th><th>Event</th><th>Details</th></tr>${rows}</table>`))
+  })
+
+  // Minimum version: older apps are asked to update before they receive any more data.
+  const versionPage = async (note = '') => page('Minimum version', `${note}<p>Current version: <b>${await getCurrentBuild(db)}</b></p>
+<p>Minimum version: <b>${await getMinimumBuild(db)}</b></p>
+<p class="muted">Apps older than the minimum still send their waiting changes, then show "Update now" and receive nothing new until updated. It can never be set above the current version. Raise it only for a change older apps cannot understand.</p>
+<form method="post" action="/version">Set the minimum to <input name="minimum" type="number" min="0" step="1" value="${await getMinimumBuild(db)}" style="width:6em"> <button>Set</button></form>`)
+  app.get('/version', async (c) => c.html(await versionPage()))
+  app.post('/version', async (c) => {
+    try {
+      await setMinimumBuild(db, Number((await c.req.parseBody()).minimum), await getCurrentBuild(db))
+    } catch (e) {
+      return c.html(await versionPage(`<p class="error">${esc(e instanceof Error ? e.message : 'Something went wrong.')}</p>`), 400)
+    }
+    return c.redirect('/version', 303)
   })
 
   // Test clock (development builds only)

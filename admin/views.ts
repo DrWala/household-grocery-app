@@ -4,7 +4,7 @@ export const esc = (s: unknown): string =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
 const NAV: Array<[string, string]> = [
-  ['/', 'Home'], ['/households', 'Households'], ['/people', 'People'], ['/invites', 'Invites'], ['/devices', 'Devices'], ['/clock', 'Test clock'],
+  ['/', 'Home'], ['/households', 'Households'], ['/people', 'People'], ['/invites', 'Invites'], ['/devices', 'Devices'], ['/logs', 'Logs'], ['/version', 'Minimum version'], ['/clock', 'Test clock'],
 ]
 
 export function layout(title: string, body: string, showClock: boolean): string {

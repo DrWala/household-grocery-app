@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useApp } from '../store'
-import { go } from '../router'
-import { Top } from '../ui'
-import { ago, itemOf, placeOf } from '../helpers'
+import { useApp } from './store'
+import { go } from './router'
+import { Top } from '../../ui'
+import { ago, itemOf, placeOf } from './helpers'
 
 type Plan = 'keep' | 'remove' | string // string = place id to move to
 

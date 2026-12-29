@@ -30,3 +30,16 @@ export async function listInvites(db: D1Database, now: number): Promise<InviteRo
     status: r.cancelledAt !== null ? 'cancelled' : r.usedAt !== null ? 'used' : r.expiresAt <= now ? 'expired' : 'pending',
   }))
 }
+
+export type LogRow = { id: string; person: string | null; device: string | null; build: number | null; level: string; event: string; details: string | null; createdAt: number }
+
+/** The newest 200 log rows, optionally for one person or one build. */
+export async function listLogs(db: D1Database, filter: { person?: string; build?: number }): Promise<LogRow[]> {
+  const { results } = await db.prepare(
+    `SELECT l.id, u.name AS person, s.device_label AS device, l.build_number AS build, l.level, l.event, l.details, l.created_at AS createdAt
+       FROM logs l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN sessions s ON s.id = l.session_id
+      WHERE (?1 IS NULL OR l.user_id = ?1) AND (?2 IS NULL OR l.build_number = ?2)
+      ORDER BY l.created_at DESC, l.id LIMIT 200`,
+  ).bind(filter.person ?? null, filter.build ?? null).all<LogRow>()
+  return results
+}
