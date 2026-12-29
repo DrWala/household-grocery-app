@@ -198,3 +198,52 @@ describe('Lists screen', () => {
     expect(await screen.findByText(/add a place in settings/i)).toBeTruthy()
   })
 })
+
+describe('choosing shops for an item', () => {
+  async function malaysia() {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', ''); const watsons = await addShop(ctx(), place, 'Watsons', '')
+    return { place, giant, watsons }
+  }
+
+  it('lets a new item be tied to particular shops of a place, and not to "any shop"', async () => {
+    const { place, giant, watsons } = await malaysia()
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: /add item/i }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Soap' } })
+    fireEvent.click(await within(sheet).findByLabelText('Shop: Watsons'))
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(async () => expect(await db.sources.count()).toBe(1))
+    const s = (await db.sources.toArray())[0]
+    expect(s).toMatchObject({ place_id: place, shop_id: watsons })
+    expect(s.shop_id).not.toBe(giant)
+  })
+
+  it('shows the shops an existing item is tied to, and un-ticking one unlinks only that shop', async () => {
+    const { place, giant, watsons } = await malaysia()
+    const item = await addItem(ctx(), { name: 'Soap', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }, { placeId: place, shopId: watsons }] })
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: /Soap/ }))
+    const sheet = await screen.findByRole('dialog', { name: /edit item/i })
+    expect(((await within(sheet).findByLabelText('Shop: Giant')) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(within(sheet).getByLabelText('Shop: Giant'))
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(async () => expect((await db.sources.toArray()).filter((s) => s.deleted_at === null)).toHaveLength(1))
+    const left = (await db.sources.toArray()).find((s) => s.deleted_at === null)!
+    expect(left).toMatchObject({ item_id: item, shop_id: watsons })
+  })
+
+  it('keeps plain "any shop" linking for a place, and offers no shop boxes for a place without shops', async () => {
+    await malaysia(); await addPlace(ctx(), 'NTUC')
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: /add item/i }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    await within(sheet).findByLabelText('Shop: Giant')
+    expect(within(sheet).queryAllByLabelText(/^Shop:/)).toHaveLength(2)
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Rice' } })
+    fireEvent.click(within(sheet).getByLabelText('NTUC'))
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(async () => expect((await db.sources.toArray())[0]).toMatchObject({ shop_id: '' }))
+  })
+})

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { fuzzyFilter } from '../../shared/fuzzy'
 import type { Row } from '../../shared/sync/types'
-import { useCategories, useDataCtx, useItems, usePlaces, useSources } from '../data/hooks'
+import { useAllShops, useCategories, useDataCtx, useItems, usePlaces, useSources } from '../data/hooks'
 import { hideItemAndRemoveEntries } from '../data/entries'
 import { canHide } from '../data/guards'
 import { addItem, editItem, hideItem, linkSource, unhideItem, unlinkSource } from '../data/items'
@@ -71,6 +71,7 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
   const places = usePlaces()
   const categories = useCategories()
   const sources = useSources()
+  const shops = useAllShops()
   const existing = id ? items.find((i) => i.id === id) : undefined
   const [nameText, setNameText] = useState<string | null>(null)
   const [noteText, setNoteText] = useState<string | null>(null)
@@ -82,15 +83,18 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
   const nameValue = nameText ?? (existing ? name(existing) : '')
   const noteValue = noteText ?? ((existing?.note as string | undefined) ?? '')
   const categoryValue = category !== undefined ? category : ((existing?.category_id as string | null | undefined) ?? null)
-  const linked = (placeId: string) => (id ? sources.some((s) => s.item_id === id && s.place_id === placeId && (s.shop_id as string) === '') : false)
-  const isOn = (placeId: string) => chosen[placeId] ?? linked(placeId)
+  // A link is a place plus a shop ('' means any shop). Keys look like "placeId|shopId".
+  const keyOf = (placeId: string, shopId: string) => `${placeId}|${shopId}`
+  const linked = (placeId: string, shopId = '') => (id ? sources.some((s) => s.item_id === id && s.place_id === placeId && ((s.shop_id as string) || '') === shopId) : false)
+  const isOn = (placeId: string, shopId = '') => chosen[keyOf(placeId, shopId)] ?? linked(placeId, shopId)
+  const links = places.flatMap((p) => ['', ...shops.filter((s) => s.place_id === p.id).map((s) => s.id)].map((shopId) => ({ placeId: p.id, shopId })))
 
   const save = async () => {
     try {
       if (!id) {
         await addItem(ctx, {
           name: nameValue, categoryId: categoryValue, note: noteValue,
-          sources: places.filter((p) => isOn(p.id)).map((p) => ({ placeId: p.id, shopId: null })),
+          sources: links.filter((l) => isOn(l.placeId, l.shopId)).map((l) => ({ placeId: l.placeId, shopId: l.shopId || null })),
         })
       } else {
         // Only what this person changed is sent, so someone else's edit to another field is never overwritten.
@@ -99,9 +103,9 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
         if (categoryValue !== ((existing!.category_id as string | null) ?? null)) patch.categoryId = categoryValue
         if (noteValue !== ((existing!.note as string) ?? '')) patch.note = noteValue
         if (Object.keys(patch).length) await editItem(ctx, id, patch)
-        for (const p of places) {
-          if (isOn(p.id) && !linked(p.id)) await linkSource(ctx, id, p.id, null)
-          if (!isOn(p.id) && linked(p.id)) await unlinkSource(ctx, id, p.id, null)
+        for (const l of links) {
+          if (isOn(l.placeId, l.shopId) && !linked(l.placeId, l.shopId)) await linkSource(ctx, id, l.placeId, l.shopId || null)
+          if (!isOn(l.placeId, l.shopId) && linked(l.placeId, l.shopId)) await unlinkSource(ctx, id, l.placeId, l.shopId || null)
         }
       }
       onClose()
@@ -124,12 +128,20 @@ function ItemSheet({ id, onClose }: { id: string | null; onClose: () => void }) 
       <h3 className="shop-h">Can be bought at</h3>
       {places.length === 0 && <p className="muted">Add a place in Settings first.</p>}
       {places.map((p) => (
-        <label key={p.id} className="check-row">
-          <input type="checkbox" checked={isOn(p.id)} onChange={(e) => setChosen((c) => ({ ...c, [p.id]: e.target.checked }))} />
-          <span className="name">{name(p)}</span>
-        </label>
+        <div key={p.id}>
+          <label className="check-row">
+            <input type="checkbox" checked={isOn(p.id)} onChange={(e) => setChosen((c) => ({ ...c, [keyOf(p.id, '')]: e.target.checked }))} />
+            <span className="name">{name(p)}</span>
+          </label>
+          {shops.filter((s) => s.place_id === p.id).map((s) => (
+            <label key={s.id} className="check-row" style={{ marginLeft: 28 }}>
+              <input type="checkbox" aria-label={`Shop: ${name(s)}`} checked={isOn(p.id, s.id)} onChange={(e) => setChosen((c) => ({ ...c, [keyOf(p.id, s.id)]: e.target.checked }))} />
+              <span>{name(s)} <span className="muted">(only this shop)</span></span>
+            </label>
+          ))}
+        </div>
       ))}
-      <p className="muted">Adding a place here never puts the item on a list. Only a person does that.</p>
+      <p className="muted">Tick a place for "any shop there", or tick particular shops. Adding a place here never puts the item on a list. Only a person does that.</p>
       {error && <p role="alert" className="error">{error}</p>}
       <button className="btn primary" onClick={() => void save()}>Save</button>
       {id && !hiding && <button className="btn danger" onClick={async () => { const r = await canHide(ctx, 'item', id); setHiding({ blocked: r.ok ? null : r.message }) }}>Hide this item</button>}

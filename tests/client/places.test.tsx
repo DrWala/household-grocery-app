@@ -158,3 +158,14 @@ describe('Settings screen', () => {
     expect(out).toBe(1)
   })
 })
+
+describe('shop notes in Settings', () => {
+  it('sets and changes a shop note such as which card to use', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const shop = await addShop(ctx(), place, 'Giant', '')
+    render(<Settings />, { wrapper: withSession(session()) })
+    fireEvent.change(await screen.findByLabelText('Note for shop Giant'), { target: { value: 'Use the blue card' } })
+    fireEvent.blur(screen.getByLabelText('Note for shop Giant'))
+    await waitFor(async () => expect((await db.shops.get(shop))!.note).toBe('Use the blue card'))
+  })
+})

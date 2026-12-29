@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSession } from '../auth/session'
+import { CommitInput } from '../components/CommitInput'
 import { InlineRename } from '../components/InlineRename'
 import { addCategory, addPlace, addShop, editShop, hidePlace, hideShop, renameCategory, renamePlace, setShowAtHome, unhidePlace, unhideShop, ValidationError } from '../data/places'
 import { useCategories, useDataCtx, usePlaces, useShops } from '../data/hooks'
@@ -35,7 +36,9 @@ function PlaceCard({ place }: { place: Row }) {
       {shops.filter((sh) => sh.hidden_at === null).map((sh) => (
         <div key={sh.id} className="muted">
           <InlineRename label={`shop ${sh.name as string}`} value={sh.name as string} onSave={(text) => editShop(ctx, sh.id, { name: text })} />
-          {sh.note ? ` (${sh.note as string})` : ''}{' '}
+          {' '}
+          <CommitInput value={(sh.note as string) ?? ''} placeholder="Note, e.g. use the blue card" aria-label={`Note for shop ${sh.name as string}`}
+            onCommit={(text) => void attempt(() => editShop(ctx, sh.id, { note: text }))} />
           <button className="btn small ghost" aria-label={`Hide shop ${sh.name as string}`} onClick={() => void attempt(() => hideShop(ctx, sh.id))}>Hide</button>
         </div>
       ))}
