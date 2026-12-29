@@ -51,7 +51,7 @@ A practice shop, start to finish:
 1. Profile A: Settings → add places (for example NTUC and Malaysia) and a few shops; Inventory → add items and tick where each can be bought. An item tagged for two places appears only on the list you choose.
 2. Lists → open a place → **I need something** (type a typo like "mlik"), or **Plan** to tap through everything bought there. Opening Plan adds nothing.
 3. Profile B: pull down or tap Refresh. B sees A's list. Tick things on both; ticks show who and when. Without refreshing, the list screens also check gently on their own (after 30 seconds, then less often when nothing changes).
-4. Open an item's **Details** for quantity, notes, "Still need more", moving it to another shop or list, and Move up / Move down. **Reorder** shows drag handles; a removed item comes back in its old position when added again.
+4. Tap **Edit** on an item for quantity, notes, "Still need more", moving it to another shop or list, and Move up / Move down. Drag the handle on the left of an item, a category heading or a shop heading to reorder (the small arrows on headings do the same); a removed item comes back in its old position when added again.
 5. **Finish shopping** clears what you chose (your own ticks are chosen for you; other people's are listed apart). **Recently bought** (on the Lists tab) lets you put things back.
 6. In DevTools → Network, set **Offline** and repeat any of the above; it all works and sends when you go back online.
 7. The 7-day clear: with the test clock (see "Test clock"), move the server eight days ahead and pull to refresh; things ticked and never finished clear by themselves and appear under Recently bought as "cleared automatically".
