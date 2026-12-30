@@ -19,6 +19,8 @@ const session = (householdId = 'h1', over: Partial<Session> = {}): Session => ({
   households: [{ id: 'h1', name: 'Our home' }, { id: 'h2', name: 'Weekend flat' }],
   db, signOut: async () => {}, signedOut: () => {}, refresh: () => {}, activeHouseholdId: householdId, setActiveHouseholdId: () => {}, ...over,
 })
+/** Settings rows start closed; open every one so the controls inside can be used. */
+const openAll = async (min = 2) => { await waitFor(() => expect(screen.getAllByRole('button', { expanded: false }).length).toBeGreaterThanOrEqual(min)); for (const b of screen.getAllByRole('button', { expanded: false })) fireEvent.click(b) }
 const withSession = (s: Session) => ({ children }: { children: React.ReactNode }) => <SessionContext.Provider value={s}>{children}</SessionContext.Provider>
 
 describe('positionAfter', () => {
@@ -125,6 +127,7 @@ describe('Settings screen', () => {
   it('adds a shop to a place and a category', async () => {
     const id = await addPlace(ctx(), 'India')
     view()
+    await openAll()
     fireEvent.change(await screen.findByLabelText('New shop in India'), { target: { value: 'D Mart' } })
     fireEvent.click(screen.getByRole('button', { name: /add shop/i }))
     expect(await screen.findByText(/D Mart/)).toBeTruthy()
@@ -138,6 +141,7 @@ describe('Settings screen', () => {
   it('hides a place and shows it under hidden places', async () => {
     await addPlace(ctx(), 'NTUC')
     view()
+    await openAll()
     fireEvent.click(await screen.findByRole('button', { name: /hide NTUC/i }))
     expect(await screen.findByText(/Hide NTUC\?/)).toBeTruthy()
     expect(screen.queryByText(/hidden places/i)).toBeNull()
@@ -169,6 +173,8 @@ describe('shop notes in Settings', () => {
     const place = await addPlace(ctx(), 'Malaysia')
     const shop = await addShop(ctx(), place, 'Giant', '')
     render(<Settings />, { wrapper: withSession(session()) })
+    await openAll()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add note' }))
     fireEvent.change(await screen.findByLabelText('Note for shop Giant'), { target: { value: 'Use the blue card' } })
     fireEvent.blur(screen.getByLabelText('Note for shop Giant'))
     await waitFor(async () => expect((await db.shops.get(shop))!.note).toBe('Use the blue card'))
@@ -180,6 +186,7 @@ describe('categories', () => {
     const dairy = await addCategory(ctx(), 'Dairy')
     const item = await addItem(ctx(), { name: 'Milk', categoryId: dairy, note: '', sources: [] })
     render(<Settings />, { wrapper: withSession(session()) })
+    await openAll(1)
     fireEvent.click(await screen.findByRole('button', { name: 'Delete category Dairy' }))
     expect(await screen.findByText(/1 item uses it/i)).toBeTruthy()
     expect((await db.categories.get(dairy))!.deleted_at).toBeNull()

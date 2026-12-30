@@ -98,10 +98,14 @@ describe('hiding is refused with nothing changed', () => {
   })
 })
 
+/** Settings rows start closed; open every one so the controls inside can be used. */
+const openAll = async (min = 2) => { await waitFor(() => expect(screen.getAllByRole('button', { expanded: false }).length).toBeGreaterThanOrEqual(min)); for (const b of screen.getAllByRole('button', { expanded: false })) fireEvent.click(b) }
+
 describe('Settings', () => {
   it('shows the reason and keeps the place when hiding is refused', async () => {
     const { place } = await listWith(2)
     wrap(<Settings />)
+    await openAll()
     fireEvent.click(await screen.findByRole('button', { name: /hide NTUC/i }))
     fireEvent.click(await screen.findByRole('button', { name: 'Yes, hide it' }))
     expect((await screen.findByText('2 items are still on this list. Move or remove them first.'))).toBeTruthy()
@@ -113,6 +117,7 @@ describe('Settings', () => {
     const shop = await addShop(ctx(), place, 'Giant', '')
     const cat = await addCategory(ctx(), 'Dairy')
     wrap(<Settings />)
+    await openAll()
     for (const [label, newName] of [['NTUC', 'FairPrice'], ['shop Giant', 'Giant Hyper'], ['Dairy', 'Milk things']] as const) {
       fireEvent.click(await screen.findByRole('button', { name: `Rename ${label}` }))
       fireEvent.change(await screen.findByLabelText(`New name for ${label}`), { target: { value: newName } })
@@ -127,17 +132,52 @@ describe('Settings', () => {
   it('refuses a blank name with a message', async () => {
     await addPlace(ctx(), 'NTUC')
     wrap(<Settings />)
+    await openAll()
     fireEvent.click(await screen.findByRole('button', { name: 'Rename NTUC' }))
     fireEvent.change(await screen.findByLabelText('New name for NTUC'), { target: { value: ' ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save name' }))
     expect(await screen.findByText(/type a name/i)).toBeTruthy()
   })
 
+  it('starts with places and categories closed, showing only a name and a count', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    await addShop(ctx(), place, 'Giant', ''); await addShop(ctx(), place, 'Lotus', '')
+    await addCategory(ctx(), 'Dairy')
+    wrap(<Settings />)
+    const head = await screen.findByRole('button', { name: /^Malaysia/ })
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Malaysia/ }).textContent).toMatch(/2 shops/))
+    expect(head.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByLabelText('New shop in Malaysia')).toBeNull()
+    expect(screen.queryByLabelText('New category name')).toBeNull()
+    fireEvent.click(head)
+    expect(await screen.findByLabelText('New shop in Malaysia')).toBeTruthy()
+    // the note box is behind "Add note" until there is a note
+    expect(screen.queryByLabelText('Note for shop Giant')).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Add note' })).toHaveLength(2)
+  })
+
+  it('shows a refused shop hide right under that shop', async () => {
+    const { place } = await listWith(2)
+    const shop = await addShop(ctx(), place, 'Giant', '')
+    const item = await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: place, shopId: shop }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: shop, quantity: '' })
+    wrap(<Settings />)
+    await openAll()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide shop Giant' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, hide it' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.closest('.shop-block')?.textContent).toMatch(/Giant/)
+    expect((await db.shops.get(shop))!.hidden_at).toBeNull()
+  })
+
   it('hides a shop with nothing on it and shows it again from the hidden shops', async () => {
     const place = await addPlace(ctx(), 'Malaysia')
     const shop = await addShop(ctx(), place, 'Giant', '')
     wrap(<Settings />)
+    await openAll()
     fireEvent.click(await screen.findByRole('button', { name: 'Hide shop Giant' }))
+    expect((await db.shops.get(shop))!.hidden_at).toBeNull() // asks first
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, hide it' }))
     await waitFor(async () => expect((await db.shops.get(shop))!.hidden_at).not.toBeNull())
     fireEvent.click(await screen.findByRole('button', { name: 'Show shop Giant again' }))
     await waitFor(async () => expect((await db.shops.get(shop))!.hidden_at).toBeNull())

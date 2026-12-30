@@ -108,3 +108,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brand); }
 .undo .btn { background: var(--bg); color: var(--text, #222); }
 .check-row.off .name { color: var(--muted); }
 .check-row.plain { min-height: 44px; }
+.collapse-head { all: unset; box-sizing: border-box; display: flex; width: 100%; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; }
+.collapse-head:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.collapse-body { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }

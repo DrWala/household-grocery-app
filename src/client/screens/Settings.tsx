@@ -33,6 +33,43 @@ function useAttempt() {
   return { error, attempt }
 }
 
+/** A heading you tap to open or close what is under it, so a long page stays short. */
+function Collapsible({ title, count, children }: { title: string; count?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="card collapsible">
+      <button className="collapse-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="grow"><b>{title}</b>{count && <span className="muted block">{count}</span>}</span>
+        <span aria-hidden>{open ? '▲' : '▼'}</span>
+      </button>
+      {open && <div className="collapse-body">{children}</div>}
+    </div>
+  )
+}
+
+function ShopBlock({ shop }: { shop: Row }) {
+  const ctx = useDataCtx()
+  const { error, attempt } = useAttempt()
+  const [confirm, setConfirm] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(false)
+  const name = shop.name as string
+  const note = (shop.note as string) ?? ''
+  return (
+    <div className="shop-block">
+      <div className="row">
+        <InlineRename label={`shop ${name}`} value={name} onSave={(text) => editShop(ctx, shop.id, { name: text })} />
+        <button className="btn small ghost" aria-label={`Hide shop ${name}`} onClick={() => setConfirm(true)}>Hide</button>
+      </div>
+      {confirm && <Confirm question={<>Hide {name}?</>} yes="Yes, hide it" onNo={() => setConfirm(false)} onYes={() => { setConfirm(false); void attempt(() => hideShop(ctx, shop.id)) }} />}
+      {error && <p role="alert" className="error">{error}</p>}
+      {note || noteOpen
+        ? <CommitInput value={note} placeholder="Note, e.g. use the blue card" aria-label={`Note for shop ${name}`} autoFocus={noteOpen && !note}
+            onCommit={(text) => void attempt(() => editShop(ctx, shop.id, { note: text }))} />
+        : <button className="btn small ghost" onClick={() => setNoteOpen(true)}>Add note</button>}
+    </div>
+  )
+}
+
 function PlaceCard({ place }: { place: Row }) {
   const ctx = useDataCtx()
   const shops = useShops(place.id as string, { includeHidden: true })
@@ -40,23 +77,15 @@ function PlaceCard({ place }: { place: Row }) {
   const { error, attempt } = useAttempt()
   const [confirmHide, setConfirmHide] = useState(false)
   const name = place.name as string
+  const visible = shops.filter((sh) => sh.hidden_at === null)
   return (
-    <div className="card">
+    <Collapsible title={name} count={visible.length ? `${visible.length} ${visible.length === 1 ? 'shop' : 'shops'}` : 'No shops'}>
       <InlineRename label={name} value={name} onSave={(text) => renamePlace(ctx, place.id, text)} />
       <label className="check-row">
         <input type="checkbox" checked={Boolean(place.show_at_home)} onChange={(e) => void setShowAtHome(ctx, place.id, e.target.checked)} />
-        <span>Show "At home quantity" when planning</span>
+        <span>Show how many are at home when adding items</span>
       </label>
-      {shops.filter((sh) => sh.hidden_at === null).map((sh) => (
-        <div key={sh.id} className="shop-block">
-          <div className="row">
-            <InlineRename label={`shop ${sh.name as string}`} value={sh.name as string} onSave={(text) => editShop(ctx, sh.id, { name: text })} />
-            <button className="btn small ghost" aria-label={`Hide shop ${sh.name as string}`} onClick={() => void attempt(() => hideShop(ctx, sh.id))}>Hide</button>
-          </div>
-          <CommitInput value={(sh.note as string) ?? ''} placeholder="Note, e.g. use the blue card" aria-label={`Note for shop ${sh.name as string}`}
-            onCommit={(text) => void attempt(() => editShop(ctx, sh.id, { note: text }))} />
-        </div>
-      ))}
+      {visible.map((sh) => <ShopBlock key={sh.id} shop={sh} />)}
       {shops.filter((sh) => sh.hidden_at !== null).map((sh) => (
         <div key={sh.id} className="muted">Hidden shop: {sh.name as string}{' '}
           <button className="btn small ghost" aria-label={`Show shop ${sh.name as string} again`} onClick={() => void unhideShop(ctx, sh.id)}>Show again</button>
@@ -70,7 +99,7 @@ function PlaceCard({ place }: { place: Row }) {
       {confirmHide
         ? <Confirm question={<>Hide {name}?</>} yes="Yes, hide it" onNo={() => setConfirmHide(false)} onYes={() => { setConfirmHide(false); void attempt(() => hidePlace(ctx, place.id)) }} />
         : <button className="btn small ghost" aria-label={`Hide ${name}`} onClick={() => setConfirmHide(true)}>Hide this place</button>}
-    </div>
+    </Collapsible>
   )
 }
 
@@ -108,12 +137,16 @@ export function Settings() {
     <>
       <Top title="Household settings" backLabel={null} />
       <p className="muted">Signed in as {session.user.name}</p>
-      <h3 className="shop-h">Household</h3>
-      <div className="seg" role="group" aria-label="Switch household">
-        {session.households.map((h) => (
-          <button key={h.id} className={session.activeHouseholdId === h.id ? 'on' : ''} onClick={() => { session.setActiveHouseholdId(h.id); go('') }}>{h.name}</button>
-        ))}
-      </div>
+      {session.households.length > 1 && (
+        <>
+          <h3 className="shop-h">Household</h3>
+          <div className="seg" role="group" aria-label="Switch household">
+            {session.households.map((h) => (
+              <button key={h.id} className={session.activeHouseholdId === h.id ? 'on' : ''} onClick={() => { session.setActiveHouseholdId(h.id); go('') }}>{h.name}</button>
+            ))}
+          </div>
+        </>
+      )}
 
       <h3 className="shop-h">Places and shops</h3>
       {shown.map((p) => <PlaceCard key={p.id} place={p} />)}
@@ -134,13 +167,14 @@ export function Settings() {
         </>
       )}
 
-      <h3 className="shop-h">Categories</h3>
-      {categories.map((c) => <CategoryRow key={c.id} category={c} />)}
-      <div className="inline">
-        <input placeholder="New category" aria-label="New category name" value={cat} onChange={(e) => setCat(e.target.value)} />
-        <button className="btn small" onClick={async () => { if (await catForm.attempt(() => addCategory(ctx, cat))) setCat('') }}>Add category</button>
-      </div>
-      {catForm.error && <p role="alert" className="error">{catForm.error}</p>}
+      <Collapsible title="Categories" count={`${categories.length} ${categories.length === 1 ? 'category' : 'categories'}`}>
+        {categories.map((c) => <CategoryRow key={c.id} category={c} />)}
+        <div className="inline">
+          <input placeholder="New category" aria-label="New category name" value={cat} onChange={(e) => setCat(e.target.value)} />
+          <button className="btn small" onClick={async () => { if (await catForm.attempt(() => addCategory(ctx, cat))) setCat('') }}>Add category</button>
+        </div>
+        {catForm.error && <p role="alert" className="error">{catForm.error}</p>}
+      </Collapsible>
 
       <h3 className="shop-h">More</h3>
       <button className="card row-btn" onClick={() => alert('CSV import arrives in Phase 5.')}><span className="grow"><b>Import from CSV</b><span className="muted block">Coming in Phase 5</span></span></button>
