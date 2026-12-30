@@ -83,7 +83,7 @@ export async function createOnList(page: Page, placeName: string, itemName: stri
   await page.getByRole('button', { name: 'I need something' }).click()
   await page.getByRole('searchbox', { name: 'Search items' }).fill(itemName)
   await page.getByRole('button', { name: new RegExp(`Create "${itemName}"`) }).click()
-  await page.getByRole('dialog', { name: /new item/i }).getByRole('button', { name: 'Save and add to list' }).click()
+  await page.getByRole('dialog', { name: /new item/i }).getByRole('button', { name: /^Save and add to .* list$/ }).click()
   await page.getByRole('heading', { name: 'I need something' }).waitFor()
   const box = page.getByLabel(`Quantity for ${itemName}`)
   await box.waitFor()

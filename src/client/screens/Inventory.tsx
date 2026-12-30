@@ -7,7 +7,7 @@ import { canHide } from '../data/guards'
 import { addItem, editItem, hideItem, linkSource, unhideItem, unlinkSource } from '../data/items'
 import { ValidationError } from '../data/ops'
 import { addCategory } from '../data/places'
-import { go, hashQuery } from '../router'
+import { hashQuery } from '../router'
 import { Sheet, Top } from '../ui'
 
 const name = (r: Row) => r.name as string
@@ -36,6 +36,8 @@ export function Inventory() {
     if (typed === null) return
     const placeId = q.get('place') ?? ''; const shopId = q.get('shop') ?? ''
     setThen({ placeId, shopId, back: q.get('back') ?? '' })
+    // Take ?new= out of the address so the browser's Back button can never reopen this form.
+    history.replaceState(null, '', '#/inventory')
     openSheet(null, { name: typed, chosen: placeId ? { [`${placeId}|${shopId}`]: true } : {} })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -89,12 +91,12 @@ export function Inventory() {
         </button>
       )}
       {items.length === 0 && !q.trim() && <p className="empty">No items yet. Tap Add item to start your inventory.</p>}
-      {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} then={then} onClose={() => { setSheet(null); if (then) { setThen(null); go(then.back) } }} onOpen={(id) => openSheet(id)} onRemember={(d) => setRemembered((r) => ({ ...r, ...d }))} />}
+      {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} then={then} onClose={(added) => { setSheet(null); if (then) { setThen(null); location.replace(`#/${then.back}${added ? `?added=${added}` : ''}`) } }} onOpen={(id) => openSheet(id)} onRemember={(d) => setRemembered((r) => ({ ...r, ...d }))} />}
     </>
   )
 }
 
-function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: string | null; defaults: Defaults; then: Then | null; onClose: () => void; onOpen: (id: string) => void; onRemember: (d: Partial<Defaults>) => void }) {
+function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: string | null; defaults: Defaults; then: Then | null; onClose: (addedItemId?: string) => void; onOpen: (id: string) => void; onRemember: (d: Partial<Defaults>) => void }) {
   const ctx = useDataCtx()
   const items = useItems({ includeHidden: true })
   const places = usePlaces()
@@ -129,7 +131,8 @@ function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: st
   // A category typed into "New category…" but never added is created now, so what was typed is never lost.
   const resolveCategory = async (): Promise<string | null> => {
     if (newCategory !== null && newCategory.trim()) {
-      const cid = await addCategory(ctx, newCategory)
+      const twin = categories.find((c) => name(c).trim().toLowerCase() === newCategory.trim().toLowerCase())
+      const cid = twin ? twin.id : await addCategory(ctx, newCategory)
       setCategory(cid); setNewCategory(null)
       return cid
     }
@@ -159,7 +162,8 @@ function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: st
 
   const makeCategory = async () => {
     try {
-      const cid = await addCategory(ctx, newCategory ?? '')
+      const twin = categories.find((c) => name(c).trim().toLowerCase() === (newCategory ?? '').trim().toLowerCase())
+      const cid = twin ? twin.id : await addCategory(ctx, newCategory ?? '')
       setCategory(cid); setNewCategory(null); setError('')
     } catch (e) {
       if (e instanceof ValidationError) setError(e.message)
@@ -167,13 +171,19 @@ function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: st
     }
   }
 
+  const made = useRef<string | null>(null)
+  const thenName = then ? (places.find((p) => p.id === then.placeId)?.name as string | undefined) : undefined
   const save = () => once(async () => {
+    let savedId: string | undefined
     try {
       if (!id) {
         const cid = await resolveCategory()
-        const itemId = await createItem(cid)
+        // If adding to the list fails after the item exists, pressing Save again reuses that item instead of making another.
+        const itemId = made.current ?? await createItem(cid)
+        made.current = itemId
         remember(cid)
         if (then?.placeId) await addEntry(ctx, { itemId, placeId: then.placeId, shopId: then.shopId || null, quantity: '' })
+        savedId = itemId
       } else {
         const cid = await resolveCategory()
         // Only what this person changed is sent, so someone else's edit to another field is never overwritten.
@@ -186,8 +196,9 @@ function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: st
           if (isOn(l.placeId, l.shopId) && !linked(l.placeId, l.shopId)) await linkSource(ctx, id, l.placeId, l.shopId || null)
           if (!isOn(l.placeId, l.shopId) && linked(l.placeId, l.shopId)) await unlinkSource(ctx, id, l.placeId, l.shopId || null)
         }
+        if (then?.placeId) { await addEntry(ctx, { itemId: id, placeId: then.placeId, shopId: then.shopId || null, quantity: '' }); savedId = id }
       }
-      onClose()
+      onClose(savedId)
     } catch (e) {
       if (e instanceof ValidationError) setError(e.message)
       else throw e
@@ -195,12 +206,12 @@ function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: st
   })
 
   return (
-    <Sheet title={id ? 'Edit item' : 'New item'} onClose={onClose} actions={<>
+    <Sheet title={id ? 'Edit item' : 'New item'} onClose={() => onClose()} dirty={id ? existing !== undefined && (nameValue !== name(existing) || noteValue !== ((existing.note as string) ?? '')) : nameValue.trim() !== '' || noteValue !== ''} actions={<>
       {!id && !then && <button className="btn primary" onClick={() => void saveAndAddAnother()}>Save and add another</button>}
-      <button className={'btn' + (id || then ? ' primary' : '')} onClick={() => void save()}>{then ? 'Save and add to list' : 'Save'}</button>
+      <button className={'btn' + (id || then ? ' primary' : '')} onClick={() => void save()}>{then ? `Save and add to ${thenName ? thenName + ' ' : ''}list` : 'Save'}</button>
     </>}>
-      <label>Name<input ref={nameBox} autoFocus value={nameValue} onChange={(e) => { setNameText(e.target.value); setJustAdded('') }} /></label>
-      {!id && <p role="status" aria-label="Last added" className="saved added-note">{justAdded ? `Added ${justAdded}. Type the next name.` : ''}</p>}
+      <label>Name<input ref={nameBox} autoFocus={!id} value={nameValue} onChange={(e) => setNameText(e.target.value)} /></label>
+      {!id && !then && <p role="status" aria-label="Last added" className="saved added-note">{justAdded ? `Added ${justAdded}. Type the next name.` : ''}</p>}
       {similar.length > 0 && (
         <div className="notice" role="status">
           <span>Already in your inventory:</span>
@@ -216,7 +227,7 @@ function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: st
       </label>
       {newCategory !== null && (
         <div className="inline">
-          <input aria-label="New category name" placeholder="e.g. Chilled" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void makeCategory() } }} />
+          <input autoFocus aria-label="New category name" placeholder="e.g. Chilled" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void makeCategory() } }} />
           <button className="btn small" onClick={() => void makeCategory()}>Add category</button>
         </div>
       )}
@@ -244,7 +255,7 @@ function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: st
           </div>
         )
       })}
-      <p className="muted">"Any shop" means anywhere in that place. This never puts the item on a list.</p>
+      <p className="muted">{then ? '"Any shop" means anywhere in that place.' : '"Any shop" means anywhere in that place. This never puts the item on a list.'}</p>
       {!showMore && <button className="btn ghost" onClick={() => setMore(true)}>More</button>}
       {showMore && (
         <>

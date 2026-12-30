@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
-import { useHash, go } from './router'
+import { useHash, go, hashQuery } from './router'
 import { Lists } from './screens/Lists'
 import { Inventory } from './screens/Inventory'
 import { Settings } from './screens/Settings'
@@ -32,7 +32,9 @@ function Shell() {
   else if (p[0] === 'need') screen = <Need placeId={p[1]} />
   else if (p[0] === 'diagnostics') screen = <Diagnostics updater={updater} />
   else screen = <Lists />
-  const tab = ['inventory', 'settings'].includes(p[0]) ? p[0] : p[0] ? '' : 'lists'
+  // Anything under a list (place, need, finish, recent) belongs to the Lists tab, including the form opened from "I need something".
+  const fromList = p[0] === 'inventory' && hashQuery().has('new')
+  const tab = fromList ? 'lists' : ['inventory', 'settings'].includes(p[0]) ? p[0] : 'lists'
   return (
     <div className="app">
       <SyncStatus householdName={session.households.find((h) => h.id === householdId)?.name} />

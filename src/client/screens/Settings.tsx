@@ -77,6 +77,7 @@ function PlaceCard({ place }: { place: Row }) {
   const { error, attempt } = useAttempt()
   const [confirmHide, setConfirmHide] = useState(false)
   const name = place.name as string
+  const addShopNow = async () => { if (await attempt(() => addShop(ctx, place.id, shop, ''))) setShop('') }
   const visible = shops.filter((sh) => sh.hidden_at === null)
   return (
     <Collapsible title={name} count={visible.length ? `${visible.length} ${visible.length === 1 ? 'shop' : 'shops'}` : 'No shops'}>
@@ -92,8 +93,8 @@ function PlaceCard({ place }: { place: Row }) {
         </div>
       ))}
       <div className="inline">
-        <input placeholder="New shop name" aria-label={`New shop in ${name}`} value={shop} onChange={(e) => setShop(e.target.value)} />
-        <button className="btn small" onClick={async () => { if (await attempt(() => addShop(ctx, place.id, shop, ''))) setShop('') }}>Add shop</button>
+        <input placeholder="New shop name" aria-label={`New shop in ${name}`} value={shop} onChange={(e) => setShop(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void addShopNow() }} />
+        <button className="btn small" onClick={() => void addShopNow()}>Add shop</button>
       </div>
       {error && <p role="alert" className="error">{error}</p>}
       {confirmHide
@@ -131,6 +132,8 @@ export function Settings() {
   const [cat, setCat] = useState('')
   const placeForm = useAttempt()
   const catForm = useAttempt()
+  const addPlaceNow = async () => { if (await placeForm.attempt(() => addPlace(ctx, place))) setPlace('') }
+  const addCategoryNow = async () => { if (await catForm.attempt(() => addCategory(ctx, cat))) setCat('') }
   const shown = places.filter((p) => p.hidden_at === null)
   const hidden = places.filter((p) => p.hidden_at !== null)
   return (
@@ -151,8 +154,8 @@ export function Settings() {
       <h3 className="shop-h">Places and shops</h3>
       {shown.map((p) => <PlaceCard key={p.id} place={p} />)}
       <div className="inline">
-        <input placeholder="New place, e.g. Costco" aria-label="New place name" value={place} onChange={(e) => setPlace(e.target.value)} />
-        <button className="btn small" onClick={async () => { if (await placeForm.attempt(() => addPlace(ctx, place))) setPlace('') }}>Add place</button>
+        <input placeholder="New place, e.g. Costco" aria-label="New place name" value={place} onChange={(e) => setPlace(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void addPlaceNow() }} />
+        <button className="btn small" onClick={() => void addPlaceNow()}>Add place</button>
       </div>
       {placeForm.error && <p role="alert" className="error">{placeForm.error}</p>}
 
@@ -170,8 +173,8 @@ export function Settings() {
       <Collapsible title="Categories" count={`${categories.length} ${categories.length === 1 ? 'category' : 'categories'}`}>
         {categories.map((c) => <CategoryRow key={c.id} category={c} />)}
         <div className="inline">
-          <input placeholder="New category" aria-label="New category name" value={cat} onChange={(e) => setCat(e.target.value)} />
-          <button className="btn small" onClick={async () => { if (await catForm.attempt(() => addCategory(ctx, cat))) setCat('') }}>Add category</button>
+          <input placeholder="New category" aria-label="New category name" value={cat} onChange={(e) => setCat(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void addCategoryNow() }} />
+          <button className="btn small" onClick={() => void addCategoryNow()}>Add category</button>
         </div>
         {catForm.error && <p role="alert" className="error">{catForm.error}</p>}
       </Collapsible>
@@ -182,7 +185,7 @@ export function Settings() {
 
       <h3 className="shop-h">This phone</h3>
       {signingOut
-        ? <Confirm question="Sign out? Anything not yet synced from this phone is lost, and you will need a new code to come back." yes="Yes, sign out" onYes={() => void session.signOut()} onNo={() => setSigningOut(false)} />
+        ? <Confirm question="Sign out? Anything not yet synced from this phone is lost, and you will need a new code to come back." yes="Yes, sign out" onYes={() => void session.signOut()} onNo={() => setSigningOut(false)} no="No, stay signed in" />
         : <button className="btn" onClick={() => setSigningOut(true)}>Sign out</button>}
     </>
   )

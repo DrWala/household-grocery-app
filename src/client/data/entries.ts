@@ -56,7 +56,7 @@ async function newEntryOps(c: DataCtx, input: EntryInput): Promise<{ id: string;
 
 /** Puts an item on a place's list. Quantity may be blank. Links the item to the place if it was not already. */
 export function addEntry(c: DataCtx, input: EntryInput): Promise<string> {
-  return serial(`add:${c.householdId}:${input.itemId}:${input.placeId}:${input.shopId ?? ''}`, async () => {
+  return serial(`add:${c.householdId}:${input.itemId}:${input.placeId}`, async () => {
     // Already waiting on that list, under any shop (a double tap, "Put back" pressed twice, or the item listed under two shops): that entry is the answer.
     const open = (await c.db.entries.where('household_id').equals(c.householdId).toArray())
       .find((e) => e.deleted_at === null && e.status === 'to_buy' && e.item_id === input.itemId && e.place_id === input.placeId)

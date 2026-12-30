@@ -13,7 +13,7 @@ import { Heading } from '../ui'
  * Everything that can be bought at a place, grouped by shop and category, with hints (last bought, other lists,
  * "At home quantity"). Tapping an item adds it under the shop heading it is in. Opening this adds nothing by itself.
  */
-export function PlanBrowse({ placeId }: { placeId: string }) {
+export function PlanBrowse({ placeId, focusItem }: { placeId: string; focusItem?: string | null }) {
   const c = useDataCtx()
   const place = usePlaces().find((p) => p.id === placeId)
   const groups = usePlanList(placeId)
@@ -62,7 +62,7 @@ export function PlanBrowse({ placeId }: { placeId: string }) {
                       <button className="btn small" onClick={() => void run(() => moveToList(c, it.onOtherList!.entryId, placeId, g.shopId))}>Move it to {place.name as string}</button>
                     )}
                     {open && (
-                      <CommitInput className="qty-in" autoFocus={justAdded === it.sourceId} placeholder="Quantity" aria-label={`Quantity for ${it.item.name as string}`}
+                      <CommitInput className="qty-in" autoFocus={justAdded === it.sourceId || (justAdded === null && focusItem === it.item.id)} placeholder="Quantity" aria-label={`Quantity for ${it.item.name as string}`}
                         value={String(here!.quantity ?? '')} onCommit={(text) => void run(() => editEntry(c, here!.id, { quantity: text }))} />
                     )}
                     {atHome && (

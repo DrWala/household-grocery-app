@@ -160,7 +160,7 @@ function EntrySheet({ view, where, shops, others, onClose, run, move }: {
   const doneKeepingEdits = (fn: () => Promise<unknown>) => done(async () => { await saveEdits(); await fn() })
   const save = () => done(saveEdits)
   return (
-    <Sheet title={view.item.name as string} onClose={onClose} actions={<button className="btn primary" onClick={save}>Save</button>}>
+    <Sheet title={view.item.name as string} onClose={onClose} dirty={qty !== view.quantity || note !== view.note || bought !== ''} actions={<button className="btn primary" onClick={save}>Save</button>}>
       <label>Quantity<input value={qty} onChange={(x) => setQty(x.target.value)} placeholder="e.g. 2 packs" /></label>
       <label>Note for this entry<input value={note} onChange={(x) => setNote(x.target.value)} placeholder="e.g. only if on offer" /></label>
       {inBasket && <label>What was actually bought<input value={bought} onChange={(x) => setBought(x.target.value)} placeholder="e.g. got Assam tea instead" /></label>}

@@ -4,6 +4,7 @@
   --r: 14px;
   font: 18px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text); background: var(--bg);
+  color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #121413; --card: #1c1f1d; --text: #f0efea; --muted: #b0aea6; --line: #3a3d3a; --brand: #4fb98f; --brand-text: #08150f; --ok: #6fd0a8; --warn: #f0b45a; --danger: #ff8a80; --soft: #1d2e27; }
@@ -52,7 +53,6 @@ label { display: block; font-weight: 600; margin: 12px 0 0; font-size: 16px; } l
 .search { margin: 8px 0; } .inline { display: flex; gap: 8px; margin: 10px 0; align-items: center; } .inline input { flex: 1; } .inline .btn { flex: none; }
 .at-home { flex-basis: 100%; margin: 0 0 8px 48px; max-width: calc(100% - 48px); font-size: 15px; }
 .check-row { display: flex; gap: 12px; align-items: center; min-height: 52px; font-weight: 400; margin: 0; border-bottom: 1px solid var(--line); }
-.check-row.col { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 0; }
 .check-row input[type=checkbox] { width: 28px; height: 28px; min-height: 0; flex: none; margin: 0; }
 .seg { display: flex; border: 2px solid var(--line); border-radius: var(--r); overflow: hidden; margin: 8px 0; }
 .seg button { flex: 1; min-height: 48px; border: 0; background: var(--card); cursor: pointer; font-weight: 600; } .seg .on { background: var(--brand); color: var(--brand-text); }
@@ -77,7 +77,6 @@ label { display: block; font-weight: 600; margin: 12px 0 0; font-size: 16px; } l
 /* Phase 3: reordering and hidden items */
 .handle { flex: none; width: 48px; min-height: 48px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: grab; touch-action: none; }
 .entry.hidden-item .name { color: var(--muted); font-style: italic; }
-.reorder-bar { display: flex; justify-content: flex-end; margin: 4px 0; }
 .cat-h, .shop-h { align-items: center; }
 .sortable-dragging { opacity: .6; background: var(--soft); }
 .saved { color: var(--ok); font-weight: 600; margin-left: 8px; }
@@ -103,7 +102,6 @@ label { display: block; font-weight: 600; margin: 12px 0 0; font-size: 16px; } l
 .sheet-actions > .btn.primary { flex: 2; }
 .added-note { min-height: 1.4em; margin: 2px 0; }
 input[type=checkbox], input[type=radio] { accent-color: var(--brand); }
-.check-row.inner { border-bottom: 0; }
 .undo { position: fixed; left: 12px; right: 12px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 5; max-width: 536px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--text, #222); color: var(--bg, #fff); padding: 10px 14px; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
 .undo .btn { background: var(--bg); color: var(--text, #222); }
 .check-row.off .name { color: var(--muted); }

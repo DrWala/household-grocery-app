@@ -1,15 +1,15 @@
 import { useEffect, type ReactNode } from 'react'
 import { back } from './router'
 
-/** A bottom sheet. `actions` stay pinned to its bottom edge while the rest scrolls, so the buttons are never out of reach. */
-export function Sheet({ title, onClose, children, actions }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode }) {
+/** A bottom sheet. With `dirty` (something typed), tapping outside does not close it, so typing is never lost by accident. `actions` stay pinned to its bottom edge while the rest scrolls, so the buttons are never out of reach. */
+export function Sheet({ title, onClose, children, actions, dirty }: { title: string; onClose: () => void; children: ReactNode; actions?: ReactNode; dirty?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [onClose])
   return (
-    <div className="scrim" onClick={onClose}>
+    <div className="scrim" onClick={dirty ? undefined : onClose}>
       <div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{title}</h2>

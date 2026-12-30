@@ -202,11 +202,27 @@ describe('Sign out', () => {
     render(<SessionContext.Provider value={session('h1', { signOut: async () => { out++ } })}><Settings /></SessionContext.Provider>)
     fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
     expect(out).toBe(0)
-    fireEvent.click(await screen.findByRole('button', { name: 'No, keep it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'No, stay signed in' }))
     expect(out).toBe(0)
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Yes, sign out' }))
     await waitFor(() => expect(out).toBe(1))
+  })
+})
+
+describe('pressing Enter in the add boxes', () => {
+  it('adds a place, a shop and a category', async () => {
+    const place = await addPlace(ctx(), 'India')
+    render(<Settings />, { wrapper: withSession(session()) })
+    await openAll()
+    for (const [label, text] of [['New place name', 'Costco'], ['New shop in India', 'DMart'], ['New category name', 'Spices']] as const) {
+      fireEvent.change(await screen.findByLabelText(label), { target: { value: text } })
+      fireEvent.keyDown(screen.getByLabelText(label), { key: 'Enter' })
+    }
+    await waitFor(async () => expect((await db.places.toArray()).map((p) => p.name).sort()).toEqual(['Costco', 'India']))
+    await waitFor(async () => expect((await db.shops.toArray()).map((p) => p.name)).toEqual(['DMart']))
+    await waitFor(async () => expect((await db.categories.toArray()).map((p) => p.name)).toEqual(['Spices']))
+    expect(place).toBeTruthy()
   })
 })
 

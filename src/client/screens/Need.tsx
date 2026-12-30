@@ -6,7 +6,7 @@ import { addEntry, editEntry, moveToList, removeEntry, restoreEntry } from '../d
 import { useDataCtx, useItems, useOpenEntries, usePlaces, useShops, useSources } from '../data/hooks'
 import { ValidationError } from '../data/ops'
 import { byPosition } from '../data/positions'
-import { go } from '../router'
+import { go, hashQuery } from '../router'
 import { PlanBrowse } from './PlanBrowse'
 import { Top } from '../ui'
 
@@ -24,6 +24,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const fromHome = !given
   const [q, setQ] = useState('')
   const undo = useUndo()
+  const [focusItem] = useState(() => hashQuery().get('added')) // set when returning from creating an item: its quantity box gets the cursor
   const [scope, setScope] = useState<'place' | 'all'>('place')
   const [justAdded, setJustAdded] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -43,14 +44,8 @@ export function Need({ placeId: given }: { placeId?: string }) {
       <Top title="I need something" sub={placeId ? `For ${nameOf(place)}` : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => go(fromHome || !placeId ? '' : `place/${placeId}`)} />
       {error && <div className="notice" role="alert">{error}</div>}
       <div className="seg" role="group" aria-label="Add to which list">
-        {places.map((p) => <button key={p.id} className={p.id === placeId ? 'on' : ''} aria-pressed={p.id === placeId} onClick={() => setPicked(p.id)}>{nameOf(p)}</button>)}
+        {places.map((p) => <button key={p.id} className={p.id === placeId ? 'on' : ''} aria-pressed={p.id === placeId} onClick={() => { undo.clear(); setPicked(p.id) }}>{nameOf(p)}</button>)}
       </div>
-      {placeId && shops.length > 0 && searching && (
-        <div className="seg" role="group" aria-label="Add under which shop">
-          <button className={!shop ? 'on' : ''} aria-pressed={!shop} onClick={() => setShopPick(null)}>Any shop</button>
-          {shops.map((s) => <button key={s.id} className={s.id === shop ? 'on' : ''} aria-pressed={s.id === shop} onClick={() => setShopPick({ place: placeId, shop: s.id })}>{nameOf(s)}</button>)}
-        </div>
-      )}
     </>
   )
   if (!placeId) return <>{header}{places.length === 0 ? <p className="empty">Add a place in Settings first.</p> : <p className="empty">Tap a list above to choose where it goes.</p>}</>
@@ -76,11 +71,17 @@ export function Need({ placeId: given }: { placeId?: string }) {
     <>
       {header}
       <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => { undo.clear(); setQ(e.target.value) }} aria-label="Search items" />
+      {placeId && shops.length > 0 && searching && (
+        <div className="seg" role="group" aria-label="Add under which shop">
+          <button className={!shop ? 'on' : ''} aria-pressed={!shop} onClick={() => { undo.clear(); setShopPick(null) }}>Any shop</button>
+          {shops.map((s) => <button key={s.id} className={s.id === shop ? 'on' : ''} aria-pressed={s.id === shop} onClick={() => { undo.clear(); setShopPick({ place: placeId, shop: s.id }) }}>{nameOf(s)}</button>)}
+        </div>
+      )}
       <div className="seg" role="group" aria-label="Where to search">
-        <button className={scope === 'place' ? 'on' : ''} onClick={() => setScope('place')}>Items at {shopName || nameOf(place)}</button>
-        <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All items</button>
+        <button className={scope === 'place' ? 'on' : ''} onClick={() => { undo.clear(); setScope('place') }}>Items at {shopName || nameOf(place)}</button>
+        <button className={scope === 'all' ? 'on' : ''} onClick={() => { undo.clear(); setScope('all') }}>All items</button>
       </div>
-      {!searching && <PlanBrowse placeId={placeId} />}
+      {!searching && <PlanBrowse placeId={placeId} focusItem={focusItem} />}
       {searching && matches.map((i) => {
         const here = open.find((e) => e.item_id === i.id && e.place_id === placeId && e.status === 'to_buy')
         const inBasket = !here && open.some((e) => e.item_id === i.id && e.place_id === placeId && e.status === 'in_basket')
@@ -112,7 +113,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
           <span className="grow"><b>Create "{q.trim()}"</b><span className="muted block">Not in the inventory yet. Opens the new-item form, then adds it to this list.</span></span>
         </button>
       )}
-      {items.length === 0 && !q.trim() && <p className="empty">No items yet. Type a name above to create one.</p>}
+      {items.length === 0 && scope === 'all' && !q.trim() && <p className="empty">No items yet. Type a name above to create one.</p>}
       {undo.strip}
       <div className="bar"><button className="btn primary big" onClick={() => go(`place/${placeId}`)}>Done</button></div>
     </>

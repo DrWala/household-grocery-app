@@ -84,7 +84,7 @@ describe('finishing a shop', () => {
     await screen.findByRole('button', { name: 'Clear 2 bought items' })
     fireEvent.click(checkbox('Item 1')); fireEvent.click(checkbox('Item 1')) // look at the choices
     await tick(ctx('u2'), entries[5]); await tick(ctx('u1'), entries[6]) // two more arrive while this is open
-    await screen.findByText(/Item 6/)
+    await screen.findByRole('checkbox', { name: /Item 6/ }) // wait until the late ticks are really on screen
     fireEvent.click(screen.getByRole('button', { name: /^Clear 2 bought items/ }))
     await waitFor(async () => expect(await statusOf(entries[0])).toBe('cleared'))
     expect(await statusOf(entries[5])).toBe('in_basket')
@@ -180,7 +180,7 @@ describe('unticking on the finish screen', () => {
     await tick(ctx(), entries[0])
     wrap(<Finish placeId={place} />)
     fireEvent.click(await screen.findByRole('checkbox', { name: /Item 0/ }))
-    expect(await screen.findByRole('button', { name: 'Clear 0 bought items' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Put 1 back on the list' })).toBeTruthy()
     fireEvent.click(screen.getByRole('checkbox', { name: /Item 0/ }))
     expect(await screen.findByRole('button', { name: 'Clear 1 bought item' })).toBeTruthy()
     expect(screen.queryByText('Stays on the list')).toBeNull()
@@ -204,6 +204,35 @@ describe('Recently bought feedback', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Put back on list' }))
     const done = await screen.findByRole('button', { name: /On the list/ })
     expect((done as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('late ticks and the button wording', () => {
+  it('a tick of your own that arrives while the screen is open and nothing was touched is left alone', async () => {
+    const { place, entries } = await tenOnNtuc()
+    await tick(ctx('u1'), entries[0])
+    wrap(<Finish placeId={place} />)
+    await screen.findByRole('button', { name: 'Clear 1 bought item' })
+    await tick(ctx('u1'), entries[1]) // ticked on the other phone meanwhile
+    await screen.findByRole('checkbox', { name: /Item 1/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear 1 bought item' }))
+    await waitFor(async () => expect(await statusOf(entries[0])).toBe('cleared'))
+    expect(await statusOf(entries[1])).toBe('in_basket')
+  })
+
+  it('says Put N back on the list when you un-ticked everything of yours, and Done when there is nothing to do', async () => {
+    const { place, entries } = await tenOnNtuc()
+    await tick(ctx(), entries[0]); await tick(ctx(), entries[1])
+    wrap(<Finish placeId={place} />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Item 0/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /Item 1/ }))
+    expect(await screen.findByRole('button', { name: 'Put 2 back on the list' })).toBeTruthy()
+  })
+
+  it('says Done when nothing was ticked', async () => {
+    const { place } = await tenOnNtuc()
+    wrap(<Finish placeId={place} />)
+    expect(await screen.findByRole('button', { name: 'Done' })).toBeTruthy()
   })
 })
 

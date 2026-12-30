@@ -275,3 +275,26 @@ describe('the Finish shopping button', () => {
   })
 })
 
+describe('tapping outside a sheet', () => {
+  it('does not throw away what was typed in the entry sheet', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.change(within(sheet).getByLabelText('Quantity'), { target: { value: '3 kg' } })
+    fireEvent.click(document.querySelector('.scrim') as HTMLElement)
+    expect(screen.queryByRole('dialog', { name: 'Milk' })).not.toBeNull()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Milk' })).toBeNull())
+  })
+
+  it('still closes when nothing was typed', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.click(document.querySelector('.scrim') as HTMLElement)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Milk' })).toBeNull())
+  })
+})
+
