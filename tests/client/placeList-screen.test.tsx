@@ -306,6 +306,13 @@ describe('a list opened for one shop', () => {
     expect(screen.queryByRole('button', { name: 'Show all shops' })).toBeNull()
     expect(location.hash).toBe(`#/place/${place}`)
   })
+  it('"I need something" carries the shop with it', async () => {
+    const { place, ntuc } = await two()
+    location.hash = `#/place/${place}?shop=${ntuc}`
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'I need something' }))
+    expect(location.hash).toBe(`#/need/${place}?shop=${ntuc}`)
+  })
   it('says which shop is showing', async () => {
     const { place, ntuc } = await two()
     location.hash = `#/place/${place}?shop=${ntuc}`

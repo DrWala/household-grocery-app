@@ -286,6 +286,28 @@ describe('Create opens the same new-item form as Inventory', () => {
   })
 })
 
+describe('opened from a list showing one shop', () => {
+  it('starts on that shop, and Done goes back to that shop\'s list', async () => {
+    const sg = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), sg, 'NTUC', ''); await addShop(ctx(), sg, 'Avighna', '')
+    await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: sg, shopId: ntuc }] })
+    location.hash = `#/need/${sg}?shop=${ntuc}`
+    view(sg)
+    const row = await screen.findByRole('group', { name: 'Add under which shop' })
+    expect(within(row).getByRole('button', { name: 'NTUC' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(location.hash).toBe(`#/place/${sg}?shop=${ntuc}`)
+  })
+  it('ignores a shop that is not at this place', async () => {
+    const sg = await addPlace(ctx(), 'Singapore'); await addShop(ctx(), sg, 'NTUC', '')
+    location.hash = `#/need/${sg}?shop=nope`
+    view(sg)
+    const row = await screen.findByRole('group', { name: 'Add under which shop' })
+    expect(within(row).getByRole('button', { name: 'Any shop' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(location.hash).toBe(`#/place/${sg}`)
+  })
+})
+
 describe('opened from the home screen', () => {
   const chosen = () => screen.getByRole('button', { name: 'Malaysia' }).getAttribute('aria-pressed')
   beforeEach(() => localStorage.clear())

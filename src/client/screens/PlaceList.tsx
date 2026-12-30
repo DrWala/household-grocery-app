@@ -78,7 +78,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
       <Top title={place.name as string} sub={`${progress.done} of ${progress.total} done`} backLabel="Lists" onBack={() => go('')} right={null} />
       <div className="progress" aria-hidden><i style={{ width: progress.total ? `${(progress.done / progress.total) * 100}%` : 0 }} /></div>
       <div className="actions">
-        <button className="btn" onClick={() => go(`need/${placeId}`)}>I need something</button>
+        <button className="btn" onClick={() => go(`need/${placeId}${only ? `?shop=${only}` : ''}`)}>I need something</button>
       </div>
       {only && <p className="muted shop-only">Showing {shops.find((s) => s.id === only)?.name as string} only. <button className="btn small ghost" onClick={showAll}>Show all shops</button></p>}
       {error && <div className="notice" role="alert">{error}</div>}

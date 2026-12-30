@@ -33,9 +33,10 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const place = places.find((p) => p.id === placeId)
   const searching = q.trim() !== '' || scope === 'all'
   const shops = useShops(placeId ?? '')
-  const [shopPick, setShopPick] = useState<{ place: string; shop: string } | null>(null)
+  const [shopPick, setShopPick] = useState<{ place: string; shop: string } | null>(() => (given && hashQuery().get('shop') ? { place: given, shop: hashQuery().get('shop') as string } : null))
   const shop = shopPick && shopPick.place === placeId && shops.some((s) => s.id === shopPick.shop) ? shopPick.shop : ''
   const shopName = nameOf(shops.find((s) => s.id === shop))
+  const listPath = `place/${placeId}${shop ? `?shop=${shop}` : ''}` // back to the same list, still showing the shop
   const run = async (fn: () => Promise<unknown>) => {
     undo.clear() // any new action replaces the Undo strip
     try { await fn(); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
@@ -43,7 +44,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
 
   const header = (
     <>
-      <Top title="I need something" sub={placeId ? `For ${nameOf(place)}` : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => go(fromHome || !placeId ? '' : `place/${placeId}`)} />
+      <Top title="I need something" sub={placeId ? `For ${nameOf(place)}` : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => go(fromHome || !placeId ? '' : listPath)} />
       {error && <div className="notice" role="alert">{error}</div>}
       <div className="seg" role="group" aria-label="Add to which list">
         {places.map((p) => <button key={p.id} className={p.id === placeId ? 'on' : ''} aria-pressed={p.id === placeId} onClick={() => { undo.clear(); setPicked(p.id) }}>{nameOf(p)}</button>)}
@@ -117,7 +118,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
       )}
       {items.length === 0 && scope === 'all' && !q.trim() && <p className="empty">No items yet. Type a name above to create one.</p>}
       {undo.strip}
-      <div className="bar"><button className="btn primary big" onClick={() => go(`place/${placeId}`)}>Done</button></div>
+      <div className="bar"><button className="btn primary big" onClick={() => go(listPath)}>Done</button></div>
     </>
   )
 }
