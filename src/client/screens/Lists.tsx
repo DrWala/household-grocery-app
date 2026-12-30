@@ -1,3 +1,5 @@
+import { useSession } from '../auth/session'
+import { householdLabel } from '../SyncStatus'
 import { go } from '../router'
 import { usePolling } from '../sync/usePolling'
 import { useOpenEntries, usePlaces, useShops } from '../data/hooks'
@@ -22,6 +24,8 @@ function PlaceCard({ place, toBuy, inBasket, waitingByShop }: { place: { id: str
 /** The shopping lists: one card per place with what is left to buy, plus the quick ways to add something. */
 export function Lists() {
   usePolling()
+  const session = useSession()
+  const household = householdLabel(session.households, session.activeHouseholdId) // only when there is more than one to tell apart
   const places = usePlaces()
   const open = useOpenEntries()
   const entries = (placeId: string, status: string) => open.filter((e) => e.place_id === placeId && e.status === status).length
@@ -34,7 +38,7 @@ export function Lists() {
 
   return (
     <>
-      <div className="top"><div className="top-title"><h1>Shopping lists</h1></div></div>
+      <div className="top"><div className="top-title"><h1>Shopping lists</h1>{household && <div className="muted">{household}</div>}</div></div>
       <div className="actions">
         <button className="btn primary" onClick={() => go('need')}>I need something</button>
         <button className="btn" onClick={() => go('recent')}>Recently bought</button>

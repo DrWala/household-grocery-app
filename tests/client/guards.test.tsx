@@ -112,6 +112,36 @@ describe('Settings', () => {
     expect((await db.places.get(place))!.hidden_at).toBeNull()
   })
 
+  it('offers to open the list when hiding a place is refused, so the person can move or remove things', async () => {
+    const { place } = await listWith(2)
+    wrap(<Settings />)
+    await openAll()
+    fireEvent.click(await screen.findByRole('button', { name: /hide NTUC/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, hide it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open that list' }))
+    expect(location.hash).toBe(`#/place/${place}`)
+  })
+  it('offers to open that shop\'s list when hiding a shop is refused', async () => {
+    const place = await addPlace(ctx(), 'Singapore'); const shop = await addShop(ctx(), place, 'NTUC', '')
+    const item = await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: shop }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: shop, quantity: '' })
+    wrap(<Settings />)
+    await openAll()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide shop NTUC' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, hide it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open that list' }))
+    expect(location.hash).toBe(`#/place/${place}?shop=${shop}`)
+  })
+  it('does not offer it when hiding worked', async () => {
+    const place = await addPlace(ctx(), 'Empty'); await addShop(ctx(), place, 'Spare', '')
+    wrap(<Settings />)
+    await openAll()
+    fireEvent.click(await screen.findByRole('button', { name: 'Hide shop Spare' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, hide it' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Hide shop Spare' })).toBeNull())
+    expect(screen.queryByRole('button', { name: 'Open that list' })).toBeNull()
+  })
+
   it('renames a place, a shop and a category', async () => {
     const place = await addPlace(ctx(), 'NTUC')
     const shop = await addShop(ctx(), place, 'Giant', '')

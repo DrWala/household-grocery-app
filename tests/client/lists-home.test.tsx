@@ -89,3 +89,16 @@ describe('going straight into a shop', () => {
   })
 })
 
+describe('which household', () => {
+  const two = (active: string): Session => ({ ...session(), households: [{ id: 'h1', name: 'Our home' }, { id: 'h2', name: 'Weekend flat' }], activeHouseholdId: active })
+  it('is named under the title for a person in more than one household, since the sync bar no longer says', async () => {
+    render(<SessionContext.Provider value={two('h1')}><Lists /></SessionContext.Provider>)
+    expect(await screen.findByText('Our home')).toBeTruthy()
+  })
+  it('is not shown for a person with only one', async () => {
+    wrap()
+    await screen.findByRole('heading', { name: 'Shopping lists' })
+    expect(screen.queryByText('Our home')).toBeNull()
+  })
+})
+
