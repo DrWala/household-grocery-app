@@ -84,7 +84,7 @@ async function tryApply(db: D1Database, { householdId, userId, ops, now }: Args)
     }
 
     const base = existing ?? (op.kind === 'delete' && op.table === 'sources' ? sourceTombstone(op, ctx) : undefined)
-    const next = applyOp(base, clampTickTime(op, now), ctx)
+    const next = applyOp(base, existing ? op : clampTickTime(op, now), ctx)
     if (!existing || JSON.stringify(next) !== JSON.stringify(existing)) { rows.set(k, next); dirty.add(k) }
     applied.push(op.id)
     newlyApplied.push(op.id)

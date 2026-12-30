@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test } from '@playwright/test'
-import { addItem, addPlace, adminPost, createOnList, entry, openPlace, openTab, profile, refreshUntil, shownOrder, signedInProfile, tickItem } from './helpers'
+import { addItem, addPlace, adminPost, createOnList, entry, openPlace, openTab, profile, refreshUntil, shownOrder, signedInProfile, tickItem, waitUntilSent } from './helpers'
 
 test.afterEach(async ({ request }) => { await adminPost(request, '/clock', { days: '0' }) })
 
@@ -137,7 +137,7 @@ test('something ticked and never finished is cleared by itself after 7 days and 
   await createOnList(a.page, 'Delta NTUC', 'Forgotten tea')
   await tickItem(a.page, 'Forgotten tea')
   await expect(a.page.getByText('1 of 1 done')).toBeVisible()
-  await expect(a.page.getByText(/^Synced$/)).toBeVisible({ timeout: 15_000 })
+  await waitUntilSent(a.page, 'grocery') // the tick must reach the server before the clock moves
 
   await adminPost(request, '/clock', { days: '8' })
   await refreshUntil(a.page, async () => { await expect(a.page.getByText(/nothing on this list yet/i)).toBeVisible({ timeout: 1500 }) })
