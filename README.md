@@ -11,7 +11,7 @@ Requires Node 22 (`nvm use`).
 | `npm run dev` | Starts the app and API with hot reload (local database). Open http://localhost:5173 on this computer, or `http://<your computer's address>:5173` on a phone on the same Wi-Fi |
 | `npm run db:reset` | Wipes the local database and re-applies all migrations |
 | `npm run db:seed` | Loads sample data: two households and four invented people |
-| `npm run admin` | Owner admin tool at http://127.0.0.1:8788 (local data only, this computer only) |
+| `npm run admin` | Owner admin tool at http://127.0.0.1:8788 (local data only, this computer only). Restarts itself when you edit `admin/`; refresh the browser tab to see it |
 | `npm run phone` | Same idea as `dev` for phones, but serves a finished build (no hot reload) on port 4173. Use it to check the built app. No offline or install testing |
 | `npm test` | Unit and API tests |
 | `npm run test:e2e` | Browser tests against a production-style build |
