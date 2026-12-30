@@ -30,6 +30,16 @@ async function setup() {
   const rice = await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: ntuc, shopId: null }] })
   return { ntuc, malaysia, india, milk, atta, rice }
 }
+/** The pickers exist before the data arrives, so wait until they have their options. */
+const picker = async (name: string) => {
+  const box = (await screen.findByRole('combobox', { name })) as HTMLSelectElement
+  await waitFor(() => expect(box.options.length).toBeGreaterThan(1))
+  return box
+}
+const listBox = () => picker('List')
+const shopBox = () => picker('Shop')
+const shown = (box: HTMLElement) => (box as HTMLSelectElement).selectedOptions[0]?.textContent
+const choose = (box: HTMLElement, name: string) => fireEvent.change(box, { target: { value: within(box).getByRole('option', { name }).getAttribute('value') } })
 const search = (text: string) => fireEvent.change(screen.getByRole('searchbox', { name: /search/i }), { target: { value: text } })
 
 const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
@@ -155,15 +165,15 @@ describe('choosing the list on the same screen', () => {
   it('shows every place as a choice, with the one you came from selected', async () => {
     const { ntuc } = await setup()
     view(ntuc)
-    const group = await screen.findByRole('group', { name: 'Add to which list' })
-    expect((await within(group).findByRole('button', { name: 'NTUC' })).getAttribute('aria-pressed')).toBe('true')
-    expect(within(group).getByRole('button', { name: 'Malaysia' }).getAttribute('aria-pressed')).toBe('false')
+    const box = await listBox()
+    expect(shown(box)).toBe('NTUC')
+    for (const name of ['NTUC', 'Malaysia', 'India']) expect(within(box).getByRole('option', { name })).toBeTruthy()
   })
 
   it('switching the list changes where items are added and which items are listed first', async () => {
     const { ntuc, malaysia, india, atta } = await setup()
     view(ntuc)
-    fireEvent.click(await within(await screen.findByRole('group', { name: 'Add to which list' })).findByRole('button', { name: 'India' }))
+    choose(await listBox(), 'India')
     fireEvent.click(await screen.findByRole('button', { name: /^Atta flour/ }))
     await screen.findByLabelText('Quantity for Atta flour')
     expect((await open())[0]).toMatchObject({ item_id: atta, place_id: india })
@@ -173,7 +183,7 @@ describe('choosing the list on the same screen', () => {
   it('Done goes to the list that was chosen', async () => {
     const { malaysia } = await setup()
     view()
-    fireEvent.click(await screen.findByRole('button', { name: 'Malaysia' }))
+    choose(await listBox(), 'Malaysia')
     fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
     await waitFor(() => expect(location.hash).toBe(`#/place/${malaysia}`))
   })
@@ -183,7 +193,7 @@ describe('from the home screen', () => {
   it('asks which list first, then works the same way', async () => {
     const { ntuc, rice } = await setup()
     view()
-    fireEvent.click(await screen.findByRole('button', { name: 'NTUC' }))
+    choose(await listBox(), 'NTUC')
     expect(screen.queryByText(/which list/i)).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
     await screen.findByLabelText('Quantity for Rice')
@@ -208,16 +218,16 @@ describe('choosing the shop within a place', () => {
     const other = await addPlace(ctx(), 'India')
     return { sg, avighna, ntuc, cauli, rice, other }
   }
-  const shopGroup = () => screen.findByRole('group', { name: 'Add under which shop' })
+  const shopGroup = () => shopBox()
 
   it('offers the places shops, with "Any shop" selected, and no shop row for a place without shops', async () => {
     const { sg, other } = await singapore()
     view(sg)
     const group = await shopGroup() // shown while browsing as well as while searching
-    expect((await within(group).findByRole('button', { name: 'Any shop' })).getAttribute('aria-pressed')).toBe('true')
-    expect(within(group).getByRole('button', { name: 'Avighna' })).toBeTruthy()
-    fireEvent.click(within(await screen.findByRole('group', { name: 'Add to which list' })).getByRole('button', { name: 'India' }))
-    await waitFor(() => expect(screen.queryByRole('group', { name: 'Add under which shop' })).toBeNull())
+    expect(shown(group)).toBe('Any shop')
+    expect(within(group).getByRole('option', { name: 'Avighna' })).toBeTruthy()
+    choose(await listBox(), 'India')
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Shop' })).toBeNull())
     expect(other).toBeTruthy()
   })
 
@@ -225,10 +235,10 @@ describe('choosing the shop within a place', () => {
     const { sg } = await singapore()
     view(sg)
     expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
-    fireEvent.click(within(await shopGroup()).getByRole('button', { name: 'NTUC' }))
+    choose(await shopGroup(), 'NTUC')
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Cauliflower/ })).toBeNull())
     expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
-    fireEvent.click(within(await shopGroup()).getByRole('button', { name: 'Any shop' }))
+    choose(await shopGroup(), 'Any shop')
     expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
   })
 
@@ -236,7 +246,7 @@ describe('choosing the shop within a place', () => {
     const { sg, avighna, rice } = await singapore()
     view(sg)
     fireEvent.click(await screen.findByRole('checkbox', { name: 'All items' }))
-    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'Avighna' }))
+    choose(await shopGroup(), 'Avighna')
     fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
     await screen.findByLabelText('Quantity for Rice')
     expect((await open())[0]).toMatchObject({ item_id: rice, place_id: sg, shop_id: avighna })
@@ -248,7 +258,7 @@ describe('choosing the shop within a place', () => {
     search('i')
     expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
-    fireEvent.click(within(await shopGroup()).getByRole('button', { name: 'NTUC' }))
+    choose(await shopGroup(), 'NTUC')
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Cauliflower/ })).toBeNull())
     expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
   })
@@ -266,7 +276,7 @@ describe('choosing the shop within a place', () => {
     const { sg, ntuc } = await singapore()
     view(sg)
     search('Tofu')
-    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'NTUC' }))
+    choose(await shopGroup(), 'NTUC')
     fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
     expect(new URLSearchParams(location.hash.split('?')[1]).get('shop')).toBe(ntuc)
   })
@@ -293,8 +303,7 @@ describe('opened from a list showing one shop', () => {
     await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: sg, shopId: ntuc }] })
     location.hash = `#/need/${sg}?shop=${ntuc}`
     view(sg)
-    const row = await screen.findByRole('group', { name: 'Add under which shop' })
-    expect(within(row).getByRole('button', { name: 'NTUC' }).getAttribute('aria-pressed')).toBe('true')
+    expect(shown(await shopBox())).toBe('NTUC')
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(location.hash).toBe(`#/place/${sg}?shop=${ntuc}`)
   })
@@ -302,39 +311,38 @@ describe('opened from a list showing one shop', () => {
     const sg = await addPlace(ctx(), 'Singapore'); await addShop(ctx(), sg, 'NTUC', '')
     location.hash = `#/need/${sg}?shop=nope`
     view(sg)
-    const row = await screen.findByRole('group', { name: 'Add under which shop' })
-    expect(within(row).getByRole('button', { name: 'Any shop' }).getAttribute('aria-pressed')).toBe('true')
+    expect(shown(await shopBox())).toBe('Any shop')
     fireEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(location.hash).toBe(`#/place/${sg}`)
   })
 })
 
 describe('opened from the home screen', () => {
-  const chosen = () => screen.getByRole('button', { name: 'Malaysia' }).getAttribute('aria-pressed')
+  const chosen = () => shown(screen.getByRole('combobox', { name: 'List' }))
   beforeEach(() => localStorage.clear())
 
   it('says to tap a list above when nothing was used before and there is no Singapore', async () => {
     await setup()
     view()
-    expect(await screen.findByText(/Tap a list above/i)).toBeTruthy()
-    fireEvent.click(await screen.findByRole('button', { name: 'Malaysia' }))
-    await waitFor(() => expect(screen.queryByText(/Tap a list above/i)).toBeNull())
+    expect(await screen.findByText(/Choose a list above/i)).toBeTruthy()
+    choose(await listBox(), 'Malaysia')
+    await waitFor(() => expect(screen.queryByText(/Choose a list above/i)).toBeNull())
   })
   it('starts on Singapore before any list has been used', async () => {
     await setup(); await addPlace(ctx(), 'Singapore')
     view()
-    expect((await screen.findByRole('button', { name: 'Singapore' })).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.queryByText(/Tap a list above/i)).toBeNull()
+    expect(shown(await listBox())).toBe('Singapore')
+    expect(screen.queryByText(/Choose a list above/i)).toBeNull()
   })
   it('starts on the list used last, which beats Singapore, and remembers each new choice', async () => {
     await setup(); await addPlace(ctx(), 'Singapore')
     const first = view()
-    fireEvent.click(await screen.findByRole('button', { name: 'Malaysia' }))
-    await waitFor(() => expect(chosen()).toBe('true'))
+    choose(await listBox(), 'Malaysia')
+    await waitFor(() => expect(chosen()).toBe('Malaysia'))
     first.unmount()
     view()
-    await waitFor(() => expect(chosen()).toBe('true'))
-    expect(screen.getByRole('button', { name: 'Singapore' }).getAttribute('aria-pressed')).toBe('false')
+    await waitFor(() => expect(chosen()).toBe('Malaysia'))
+    expect(chosen()).toBe('Malaysia')
   })
   it('counts opening a place\'s own list as using it', async () => {
     const { india } = await setup(); await addPlace(ctx(), 'Singapore')
@@ -342,13 +350,13 @@ describe('opened from the home screen', () => {
     await waitFor(() => expect(localStorage.getItem('lastPlace:h1')).toBe(india))
     own.unmount()
     view()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'India' }).getAttribute('aria-pressed')).toBe('true'))
+    await waitFor(() => expect(chosen()).toBe('India'))
   })
   it('ignores a remembered list that is gone', async () => {
     await setup(); await addPlace(ctx(), 'Singapore')
     localStorage.setItem('lastPlace:h1', 'deleted-place')
     view()
-    expect((await screen.findByRole('button', { name: 'Singapore' })).getAttribute('aria-pressed')).toBe('true')
+    expect(shown(await listBox())).toBe('Singapore')
   })
 })
 
@@ -360,8 +368,8 @@ describe('the top of the screen leaves room for the list', () => {
     expect(screen.queryByText('For NTUC')).toBeNull()
     expect(screen.getByRole('button', { name: 'Done' }).classList.contains('big')).toBe(false)
     const css = readFileSync('src/client/styles.css', 'utf8')
-    expect(css).toMatch(/\.seg\.compact button\s*\{[^}]*min-height:\s*4[0-2]px/)
-    expect(screen.getByRole('group', { name: 'Add to which list' }).classList.contains('compact')).toBe(true)
+    expect(css).toMatch(/\.pickers select\s*\{[^}]*min-height:\s*4[0-2]px/)
+    expect((await listBox()).closest('.pickers')).not.toBeNull()
   })
   it('still asks which list when none is chosen', async () => {
     await setup()

@@ -45,12 +45,21 @@ export function Need({ placeId: given }: { placeId?: string }) {
     <>
       <Top title="I need something" sub={placeId ? undefined : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => go(fromHome || !placeId ? '' : listPath)} />
       {error && <div className="notice" role="alert">{error}</div>}
-      <div className="seg compact" role="group" aria-label="Add to which list">
-        {places.map((p) => <button key={p.id} className={p.id === placeId ? 'on' : ''} aria-pressed={p.id === placeId} onClick={() => { undo.clear(); setPicked(p.id) }}>{nameOf(p)}</button>)}
+      <div className="pickers">
+        <select aria-label="List" value={placeId ?? ''} onChange={(e) => { undo.clear(); setPicked(e.target.value || null) }}>
+          {!placeId && <option value="">Choose a list…</option>}
+          {places.map((p) => <option key={p.id} value={p.id}>{nameOf(p)}</option>)}
+        </select>
+        {placeId && shops.length > 0 && (
+          <select aria-label="Shop" value={shop} onChange={(e) => { undo.clear(); setShopPick(e.target.value ? { place: placeId, shop: e.target.value } : null) }}>
+            <option value="">Any shop</option>
+            {shops.map((s) => <option key={s.id} value={s.id}>{nameOf(s)}</option>)}
+          </select>
+        )}
       </div>
     </>
   )
-  if (!placeId) return <>{header}{places.length === 0 ? <p className="empty">Add a place in Settings first.</p> : <p className="empty">Tap a list above to choose where it goes.</p>}</>
+  if (!placeId) return <>{header}{places.length === 0 ? <p className="empty">Add a place in Settings first.</p> : <p className="empty">Choose a list above to see its items.</p>}</>
 
   const pool = scope === 'place' ? items.filter((i) => sources.some((s) => s.item_id === i.id && s.place_id === placeId && (!shop || ((s.shop_id as string) || '') === shop))) : items
   const sorted = [...pool].sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'en'))
@@ -76,12 +85,6 @@ export function Need({ placeId: given }: { placeId?: string }) {
         <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => { undo.clear(); setQ(e.target.value) }} aria-label="Search items" />
         <label className="all-items"><input type="checkbox" checked={scope === 'all'} onChange={(e) => { undo.clear(); setScope(e.target.checked ? 'all' : 'place') }} /> All items</label>
       </div>
-      {placeId && shops.length > 0 && (
-        <div className="seg compact" role="group" aria-label="Add under which shop">
-          <button className={!shop ? 'on' : ''} aria-pressed={!shop} onClick={() => { undo.clear(); setShopPick(null) }}>Any shop</button>
-          {shops.map((s) => <button key={s.id} className={s.id === shop ? 'on' : ''} aria-pressed={s.id === shop} onClick={() => { undo.clear(); setShopPick({ place: placeId, shop: s.id }) }}>{nameOf(s)}</button>)}
-        </div>
-      )}
       {!searching && <PlanBrowse placeId={placeId} shopId={shop} focusItem={focusItem} />}
       {searching && matches.map((i) => {
         const here = open.find((e) => e.item_id === i.id && e.place_id === placeId && e.status === 'to_buy')
