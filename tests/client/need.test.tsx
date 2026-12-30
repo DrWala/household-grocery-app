@@ -352,6 +352,24 @@ describe('opened from the home screen', () => {
   })
 })
 
+describe('the top of the screen leaves room for the list', () => {
+  it('does not repeat the chosen list under the title, keeps Done a normal-size button, and uses short segment rows', async () => {
+    const { ntuc } = await setup()
+    view(ntuc)
+    await screen.findByRole('checkbox', { name: 'All items' })
+    expect(screen.queryByText('For NTUC')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Done' }).classList.contains('big')).toBe(false)
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    expect(css).toMatch(/\.seg\.compact button\s*\{[^}]*min-height:\s*4[0-2]px/)
+    expect(screen.getByRole('group', { name: 'Add to which list' }).classList.contains('compact')).toBe(true)
+  })
+  it('still asks which list when none is chosen', async () => {
+    await setup()
+    view()
+    expect(await screen.findByText('Which list is it for?')).toBeTruthy()
+  })
+})
+
 describe('the All items box', () => {
   it('is a normal-sized checkbox, not the 48px bordered text-field style', () => {
     const css = readFileSync('src/client/styles.css', 'utf8')

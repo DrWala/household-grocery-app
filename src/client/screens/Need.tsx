@@ -43,9 +43,9 @@ export function Need({ placeId: given }: { placeId?: string }) {
 
   const header = (
     <>
-      <Top title="I need something" sub={placeId ? `For ${nameOf(place)}` : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => go(fromHome || !placeId ? '' : listPath)} />
+      <Top title="I need something" sub={placeId ? undefined : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => go(fromHome || !placeId ? '' : listPath)} />
       {error && <div className="notice" role="alert">{error}</div>}
-      <div className="seg" role="group" aria-label="Add to which list">
+      <div className="seg compact" role="group" aria-label="Add to which list">
         {places.map((p) => <button key={p.id} className={p.id === placeId ? 'on' : ''} aria-pressed={p.id === placeId} onClick={() => { undo.clear(); setPicked(p.id) }}>{nameOf(p)}</button>)}
       </div>
     </>
@@ -77,7 +77,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
         <label className="all-items"><input type="checkbox" checked={scope === 'all'} onChange={(e) => { undo.clear(); setScope(e.target.checked ? 'all' : 'place') }} /> All items</label>
       </div>
       {placeId && shops.length > 0 && (
-        <div className="seg" role="group" aria-label="Add under which shop">
+        <div className="seg compact" role="group" aria-label="Add under which shop">
           <button className={!shop ? 'on' : ''} aria-pressed={!shop} onClick={() => { undo.clear(); setShopPick(null) }}>Any shop</button>
           {shops.map((s) => <button key={s.id} className={s.id === shop ? 'on' : ''} aria-pressed={s.id === shop} onClick={() => { undo.clear(); setShopPick({ place: placeId, shop: s.id }) }}>{nameOf(s)}</button>)}
         </div>
@@ -116,7 +116,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
       )}
       {items.length === 0 && scope === 'all' && !q.trim() && <p className="empty">No items yet. Type a name above to create one.</p>}
       {undo.strip}
-      <div className="bar"><button className="btn primary big" onClick={() => go(listPath)}>Done</button></div>
+      <div className="bar"><button className="btn primary" onClick={() => go(listPath)}>Done</button></div>
     </>
   )
 }
