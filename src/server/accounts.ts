@@ -15,6 +15,24 @@ export async function renameHousehold(db: D1Database, id: string, name: string):
   await db.prepare('UPDATE households SET name = ? WHERE id = ?').bind(name, id).run()
 }
 
+/**
+ * Permanently removes a household and everything in it. Only when nobody belongs to it. Unused invites that named it are
+ * cancelled, so nobody can join a household that is gone. Phones that still hold its data drop it when they next connect.
+ */
+export async function deleteHousehold(db: D1Database, id: string, now: number): Promise<void> {
+  const members = await db.prepare('SELECT COUNT(*) AS n FROM memberships WHERE household_id = ?').bind(id).first<{ n: number }>()
+  if (members!.n > 0) throw new Error('This household still has people. Remove them from it first.')
+  const own = ['ticks', 'entries', 'category_positions', 'sources', 'items', 'categories', 'shops', 'places', 'applied_operations']
+  await db.batch([
+    db.prepare(
+      `UPDATE invites SET cancelled_at = ? WHERE used_at IS NULL AND cancelled_at IS NULL
+         AND EXISTS (SELECT 1 FROM json_each(invites.household_ids) WHERE value = ?)`,
+    ).bind(now, id),
+    ...own.map((t) => db.prepare(`DELETE FROM ${t} WHERE household_id = ?`).bind(id)),
+    db.prepare('DELETE FROM households WHERE id = ?').bind(id),
+  ])
+}
+
 /** Creates the person and a single-use invite. Memberships take effect when the code is used. */
 export async function createPerson(
   db: D1Database,
