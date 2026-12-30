@@ -73,7 +73,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
     <>
       {header}
       <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => { undo.clear(); setQ(e.target.value) }} aria-label="Search items" />
-      {placeId && shops.length > 0 && searching && (
+      {placeId && shops.length > 0 && (
         <div className="seg" role="group" aria-label="Add under which shop">
           <button className={!shop ? 'on' : ''} aria-pressed={!shop} onClick={() => { undo.clear(); setShopPick(null) }}>Any shop</button>
           {shops.map((s) => <button key={s.id} className={s.id === shop ? 'on' : ''} aria-pressed={s.id === shop} onClick={() => { undo.clear(); setShopPick({ place: placeId, shop: s.id }) }}>{nameOf(s)}</button>)}
@@ -83,7 +83,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
         <button className={scope === 'place' ? 'on' : ''} onClick={() => { undo.clear(); setScope('place') }}>Items at {shopName || nameOf(place)}</button>
         <button className={scope === 'all' ? 'on' : ''} onClick={() => { undo.clear(); setScope('all') }}>All items</button>
       </div>
-      {!searching && <PlanBrowse placeId={placeId} focusItem={focusItem} />}
+      {!searching && <PlanBrowse placeId={placeId} shopId={shop} focusItem={focusItem} />}
       {searching && matches.map((i) => {
         const here = open.find((e) => e.item_id === i.id && e.place_id === placeId && e.status === 'to_buy')
         const inBasket = !here && open.some((e) => e.item_id === i.id && e.place_id === placeId && e.status === 'in_basket')

@@ -13,7 +13,7 @@ import { Heading } from '../ui'
  * Everything that can be bought at a place, grouped by shop and category, with hints (last bought, other lists,
  * "At home quantity"). Tapping an item adds it under the shop heading it is in. Opening this adds nothing by itself.
  */
-export function PlanBrowse({ placeId, focusItem }: { placeId: string; focusItem?: string | null }) {
+export function PlanBrowse({ placeId, shopId = '', focusItem }: { placeId: string; shopId?: string; focusItem?: string | null }) {
   const c = useDataCtx()
   const place = usePlaces().find((p) => p.id === placeId)
   const groups = usePlanList(placeId)
@@ -38,7 +38,7 @@ export function PlanBrowse({ placeId, focusItem }: { placeId: string; focusItem?
   return (
     <>
       {error && <div className="notice" role="alert">{error}</div>}
-      {groups?.map((g) => (
+      {groups?.filter((g) => !shopId || g.shopId === shopId).map((g) => (
         <section key={g.shopId ?? 'none'}>
           {g.showShopName && <Heading note={g.shopNote}>{g.shopName}</Heading>}
           {g.categories.map((cat) => (

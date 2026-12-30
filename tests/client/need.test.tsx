@@ -212,14 +212,23 @@ describe('choosing the shop within a place', () => {
   it('offers the places shops, with "Any shop" selected, and no shop row for a place without shops', async () => {
     const { sg, other } = await singapore()
     view(sg)
-    expect(screen.queryByRole('group', { name: 'Add under which shop' })).toBeNull() // browsing: the shop headings do this job
-    search('i')
-    const group = await shopGroup()
+    const group = await shopGroup() // shown while browsing as well as while searching
     expect((await within(group).findByRole('button', { name: 'Any shop' })).getAttribute('aria-pressed')).toBe('true')
     expect(within(group).getByRole('button', { name: 'Avighna' })).toBeTruthy()
     fireEvent.click(within(await screen.findByRole('group', { name: 'Add to which list' })).getByRole('button', { name: 'India' }))
     await waitFor(() => expect(screen.queryByRole('group', { name: 'Add under which shop' })).toBeNull())
     expect(other).toBeTruthy()
+  })
+
+  it('while browsing, a picked shop shows only that shop\'s items, and Any shop shows them all again', async () => {
+    const { sg } = await singapore()
+    view(sg)
+    expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
+    fireEvent.click(within(await shopGroup()).getByRole('button', { name: 'NTUC' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Cauliflower/ })).toBeNull())
+    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
+    fireEvent.click(within(await shopGroup()).getByRole('button', { name: 'Any shop' }))
+    expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
   })
 
   it('files a new entry under the chosen shop, even for an item whose usual shop is different', async () => {

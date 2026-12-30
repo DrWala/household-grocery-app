@@ -275,6 +275,16 @@ describe('the Finish shopping button', () => {
   })
 })
 
+describe('the Finish shopping button position', () => {
+  it('is pinned in the bottom bar, so it stays in reach on a long list; "I need something" stays at the top', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    const finish = await screen.findByRole('button', { name: 'Finish shopping' })
+    expect(finish.closest('.bar')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'I need something' }).closest('.bar')).toBeNull()
+  })
+})
+
 describe('tapping outside a sheet', () => {
   it('does not throw away what was typed in the entry sheet', async () => {
     const { place } = await listOf(['Milk'])
