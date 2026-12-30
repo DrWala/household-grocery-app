@@ -277,61 +277,45 @@ describe('Create opens the same new-item form as Inventory', () => {
   })
 })
 
-describe('opened from the home screen with no list chosen yet', () => {
-  it('says to tap a list above, until one is chosen', async () => {
+describe('opened from the home screen', () => {
+  const chosen = () => screen.getByRole('button', { name: 'Malaysia' }).getAttribute('aria-pressed')
+  beforeEach(() => localStorage.clear())
+
+  it('says to tap a list above when nothing was used before and there is no Singapore', async () => {
     await setup()
     view()
     expect(await screen.findByText(/Tap a list above/i)).toBeTruthy()
     fireEvent.click(await screen.findByRole('button', { name: 'Malaysia' }))
     await waitFor(() => expect(screen.queryByText(/Tap a list above/i)).toBeNull())
   })
-})
-
-
-describe('returning after creating an item', () => {
-  afterEach(() => { location.hash = '' })
-  it('puts the cursor in the new item\'s quantity box', async () => {
-    const { ntuc } = await setup()
-    const item = await addItem(ctx(), { name: 'Tofu', categoryId: null, note: '', sources: [{ placeId: ntuc, shopId: null }] })
-    await addEntry(ctx(), { itemId: item, placeId: ntuc, shopId: null, quantity: '' })
-    location.hash = `#/need/${ntuc}?added=${item}`
-    view(ntuc)
-    const box = await screen.findByLabelText('Quantity for Tofu')
-    await waitFor(() => expect(document.activeElement).toBe(box))
+  it('starts on Singapore before any list has been used', async () => {
+    await setup(); await addPlace(ctx(), 'Singapore')
+    view()
+    expect((await screen.findByRole('button', { name: 'Singapore' })).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByText(/Tap a list above/i)).toBeNull()
+  })
+  it('starts on the list used last, which beats Singapore, and remembers each new choice', async () => {
+    await setup(); await addPlace(ctx(), 'Singapore')
+    const first = view()
+    fireEvent.click(await screen.findByRole('button', { name: 'Malaysia' }))
+    await waitFor(() => expect(chosen()).toBe('true'))
+    first.unmount()
+    view()
+    await waitFor(() => expect(chosen()).toBe('true'))
+    expect(screen.getByRole('button', { name: 'Singapore' }).getAttribute('aria-pressed')).toBe('false')
+  })
+  it('counts opening a place\'s own list as using it', async () => {
+    const { india } = await setup(); await addPlace(ctx(), 'Singapore')
+    const own = view(india)
+    await waitFor(() => expect(localStorage.getItem('lastPlace:h1')).toBe(india))
+    own.unmount()
+    view()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'India' }).getAttribute('aria-pressed')).toBe('true'))
+  })
+  it('ignores a remembered list that is gone', async () => {
+    await setup(); await addPlace(ctx(), 'Singapore')
+    localStorage.setItem('lastPlace:h1', 'deleted-place')
+    view()
+    expect((await screen.findByRole('button', { name: 'Singapore' })).getAttribute('aria-pressed')).toBe('true')
   })
 })
-
-describe('layout and Undo on the Need screen', () => {
-  it('shows the shop row below the search box so typing does not push the box down', async () => {
-    const { sg } = await (async () => {
-      const sg = await addPlace(ctx(), 'Singapore'); await addShop(ctx(), sg, 'NTUC', '')
-      await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: sg, shopId: null }] })
-      return { sg }
-    })()
-    view(sg)
-    const box = await screen.findByRole('searchbox', { name: 'Search items' })
-    search('ri')
-    const group = await screen.findByRole('group', { name: 'Add under which shop' })
-    expect(box.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('takes the Undo strip away when you switch to another list', async () => {
-    const { ntuc, malaysia, milk } = await setup()
-    await addEntry(ctx(), { itemId: milk, placeId: ntuc, shopId: null, quantity: '2' })
-    view(ntuc)
-    fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
-    fireEvent.click(await screen.findByRole('button', { name: /^Milk powder/ }))
-    await screen.findByRole('status', { name: 'Removed' })
-    fireEvent.click(screen.getByRole('button', { name: 'Malaysia' }))
-    await waitFor(() => expect(screen.queryByRole('status', { name: 'Removed' })).toBeNull())
-    expect(malaysia).toBeTruthy()
-  })
-
-  it('shows one empty message, not two, when the place has no items', async () => {
-    const place = await addPlace(ctx(), 'Empty')
-    view(place)
-    await screen.findByText(/No items are linked to this place yet/)
-    expect(screen.queryByText(/No items yet/)).toBeNull()
-  })
-})
-

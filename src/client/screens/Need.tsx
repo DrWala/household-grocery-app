@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { fuzzyFilter } from '../../shared/fuzzy'
 import { CommitInput } from '../components/CommitInput'
 import { useUndo } from '../components/Undo'
@@ -7,6 +7,7 @@ import { useDataCtx, useItems, useOpenEntries, usePlaces, useShops, useSources }
 import { ValidationError } from '../data/ops'
 import { byPosition } from '../data/positions'
 import { go, hashQuery } from '../router'
+import { defaultPlace, rememberPlace } from '../lastPlace'
 import { PlanBrowse } from './PlanBrowse'
 import { Top } from '../ui'
 
@@ -20,7 +21,8 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const sources = useSources()
   const open = useOpenEntries()
   const [picked, setPicked] = useState<string | null>(null)
-  const placeId = picked ?? given ?? (places.length === 1 ? places[0].id : undefined)
+  const placeId = picked ?? given ?? defaultPlace(c.householdId, places)
+  useEffect(() => { if (placeId && places.some((p) => p.id === placeId)) rememberPlace(c.householdId, placeId) }, [c.householdId, placeId, places])
   const fromHome = !given
   const [q, setQ] = useState('')
   const undo = useUndo()
