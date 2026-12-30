@@ -292,7 +292,15 @@ describe('a list opened for one shop', () => {
     const milk = await add('Milk', ntuc); await add('Bread', ntuc); await add('Eggs', avighna)
     return { place, ntuc, avighna, milk }
   }
-  it('shows only that shop, counts only its things, and "Show all shops" brings the rest back', async () => {
+  const shopBox = async () => {
+    const box = (await screen.findByRole('combobox', { name: 'Shop' })) as HTMLSelectElement
+    await waitFor(() => expect(box.options.length).toBeGreaterThan(1))
+    return box
+  }
+  const choose = (box: HTMLElement, name: string) => fireEvent.change(box, { target: { value: within(box).getByRole('option', { name }).getAttribute('value') } })
+  const shown = (box: HTMLElement) => (box as HTMLSelectElement).selectedOptions[0]?.textContent
+
+  it('opens showing only that shop and counts only its things', async () => {
     const { place, ntuc, milk } = await two()
     location.hash = `#/place/${place}?shop=${ntuc}`
     await tick(ctx(), milk)
@@ -300,11 +308,29 @@ describe('a list opened for one shop', () => {
     expect(await screen.findByRole('button', { name: /^Milk/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /^Eggs/ })).toBeNull()
     expect(screen.getByText('1 of 2 done')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Show all shops' }))
+    expect(shown(await shopBox())).toBe('NTUC')
+  })
+  it('the Shop picker moves between all shops and any one shop, and keeps the address in step', async () => {
+    const { place, avighna } = await two()
+    view(place)
+    expect(shown(await shopBox())).toBe('All shops')
     expect(await screen.findByRole('button', { name: /^Eggs/ })).toBeTruthy()
-    expect(screen.getByText('1 of 3 done')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Show all shops' })).toBeNull()
+    choose(await shopBox(), 'NTUC')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Eggs/ })).toBeNull())
+    expect(screen.getByRole('button', { name: /^Milk/ })).toBeTruthy()
+    choose(await shopBox(), 'Avighna')
+    expect(await screen.findByRole('button', { name: /^Eggs/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Milk/ })).toBeNull()
+    expect(location.hash).toBe(`#/place/${place}?shop=${avighna}`)
+    choose(await shopBox(), 'All shops')
+    expect(await screen.findByRole('button', { name: /^Milk/ })).toBeTruthy()
     expect(location.hash).toBe(`#/place/${place}`)
+  })
+  it('has no Shop picker for a place without shops', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(screen.queryByRole('combobox', { name: 'Shop' })).toBeNull()
   })
   it('"I need something" carries the shop with it', async () => {
     const { place, ntuc } = await two()
@@ -312,12 +338,6 @@ describe('a list opened for one shop', () => {
     view(place)
     fireEvent.click(await screen.findByRole('button', { name: 'I need something' }))
     expect(location.hash).toBe(`#/need/${place}?shop=${ntuc}`)
-  })
-  it('says which shop is showing', async () => {
-    const { place, ntuc } = await two()
-    location.hash = `#/place/${place}?shop=${ntuc}`
-    view(place)
-    expect(await screen.findByText(/Showing NTUC only/)).toBeTruthy()
   })
 })
 

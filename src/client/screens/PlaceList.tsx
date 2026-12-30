@@ -39,7 +39,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
   const toBuy = only ? list.toBuy.filter((g) => g.shopId === only) : list.toBuy
   const basket = only ? list.basket.filter((e) => e.entry.shop_id === only) : list.basket
   const progress = only ? { done: basket.length, total: basket.length + toBuy.reduce((n, g) => n + g.categories.reduce((m, cat) => m + cat.entries.length, 0), 0) } : list.progress
-  const showAll = () => { setShopOnly(null); history.replaceState(null, '', `#/place/${placeId}`) }
+  const pickShop = (shopId: string | null) => { setShopOnly(shopId); history.replaceState(null, '', `#/place/${placeId}${shopId ? `?shop=${shopId}` : ''}`) } // the address follows, so Back and the next screens keep the choice
   const shopIds = toBuy.map((g) => g.shopId).filter((x): x is string => !!x)
   const itemIdsOf = (cat: CategoryGroup<EntryView>) => [...new Set(cat.entries.map((e) => e.item.id))]
 
@@ -85,7 +85,14 @@ export function PlaceList({ placeId }: { placeId: string }) {
       <div className="actions">
         <button className="btn" onClick={() => go(`need/${placeId}${only ? `?shop=${only}` : ''}`)}>I need something</button>
       </div>
-      {only && <p className="muted shop-only">Showing {shops.find((s) => s.id === only)?.name as string} only. <button className="btn small ghost" onClick={showAll}>Show all shops</button></p>}
+      {shops.length > 0 && (
+        <div className="pickers">
+          <select aria-label="Shop" value={only ?? ''} onChange={(e) => pickShop(e.target.value || null)}>
+            <option value="">All shops</option>
+            {shops.map((s) => <option key={s.id as string} value={s.id as string}>{s.name as string}</option>)}
+          </select>
+        </div>
+      )}
       {error && <div className="notice" role="alert">{error}</div>}
       {progress.total === 0 && <p className="empty">Nothing on this list yet. Tap "I need something".</p>}
       {(() => {
