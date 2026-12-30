@@ -3,7 +3,7 @@ import { execSync } from 'node:child_process'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { type APIRequestContext, type BrowserContext, chromium, type Page } from '@playwright/test'
+import { type APIRequestContext, type BrowserContext, chromium, expect, type Page } from '@playwright/test'
 
 export const ADMIN = 'http://127.0.0.1:8789'
 export const APP = 'http://localhost:4173'
@@ -53,12 +53,46 @@ export async function addPlace(page: Page, name: string) {
   await page.getByText(name, { exact: true }).first().waitFor()
 }
 
-export async function addItem(page: Page, name: string, placeName: string) {
+export async function addItem(page: Page, name: string, placeNames: string | string[]) {
   await openTab(page, 'Inventory')
-  await page.getByRole('button', { name: /add item/i }).click()
+  await page.getByRole('button', { name: 'Add item', exact: true }).click()
   const sheet = page.getByRole('dialog', { name: /new item/i })
   await sheet.getByLabel('Name').fill(name)
-  await sheet.getByLabel(placeName).check()
+  for (const placeName of [placeNames].flat()) await sheet.getByLabel(placeName, { exact: true }).check()
   await sheet.getByRole('button', { name: /^save$/i }).click()
   await page.getByText(name, { exact: true }).first().waitFor()
 }
+
+export async function openPlace(page: Page, placeName: string) {
+  await openTab(page, 'Lists')
+  await page.getByRole('button', { name: new RegExp(`^${placeName}`) }).click()
+  await page.getByRole('heading', { name: placeName, level: 1 }).waitFor()
+}
+
+/** Pulls the latest from the server (a person would pull down or tap Refresh). Retries until `check` passes. */
+export async function refreshUntil(page: Page, check: () => Promise<void>) {
+  await expect(async () => {
+    await page.getByRole('button', { name: /refresh/i }).click()
+    await check()
+  }).toPass({ timeout: 20_000 })
+}
+
+/** Creates a brand-new item straight onto a place's list from "I need something". */
+export async function createOnList(page: Page, placeName: string, itemName: string, quantity = '') {
+  await openPlace(page, placeName)
+  await page.getByRole('button', { name: 'I need something' }).click()
+  await page.getByRole('searchbox', { name: 'Search items' }).fill(itemName)
+  await page.getByRole('button', { name: new RegExp(`Create "${itemName}"`) }).click()
+  await page.getByRole('dialog', { name: /new item/i }).getByRole('button', { name: /^Save and add to .* list$/ }).click()
+  await page.getByRole('heading', { name: 'I need something' }).waitFor()
+  const box = page.getByLabel(`Quantity for ${itemName}`)
+  await box.waitFor()
+  if (quantity) await box.fill(quantity)
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('heading', { name: placeName, level: 1 }).waitFor()
+  await expect(page.locator('.entry', { hasText: itemName })).toBeVisible()
+}
+
+export const entry = (page: Page, itemName: string) => page.locator('.entry', { hasText: itemName })
+export const tickItem = (page: Page, itemName: string) => entry(page, itemName).locator('.tick').click()
+export const shownOrder = async (page: Page) => (await page.locator('.entry .name').allTextContents()).map((t) => t.replace(/ ·.*$/, ''))

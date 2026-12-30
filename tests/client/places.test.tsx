@@ -1,6 +1,7 @@
 import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
+import { addItem } from '../../src/client/data/items'
 import { addCategory, addPlace, addShop, editShop, hidePlace, hideShop, renameCategory, renamePlace, setShowAtHome, unhidePlace, ValidationError } from '../../src/client/data/places'
 import { positionAfter } from '../../src/client/data/positions'
 import { useCategories, usePlaces, useShops } from '../../src/client/data/hooks'
@@ -18,6 +19,8 @@ const session = (householdId = 'h1', over: Partial<Session> = {}): Session => ({
   households: [{ id: 'h1', name: 'Our home' }, { id: 'h2', name: 'Weekend flat' }],
   db, signOut: async () => {}, signedOut: () => {}, refresh: () => {}, activeHouseholdId: householdId, setActiveHouseholdId: () => {}, ...over,
 })
+/** Settings rows start closed; open every one so the controls inside can be used. */
+const openAll = async (min = 2) => { await waitFor(() => expect(screen.getAllByRole('button', { expanded: false }).length).toBeGreaterThanOrEqual(min)); for (const b of screen.getAllByRole('button', { expanded: false })) fireEvent.click(b) }
 const withSession = (s: Session) => ({ children }: { children: React.ReactNode }) => <SessionContext.Provider value={s}>{children}</SessionContext.Provider>
 
 describe('positionAfter', () => {
@@ -124,6 +127,7 @@ describe('Settings screen', () => {
   it('adds a shop to a place and a category', async () => {
     const id = await addPlace(ctx(), 'India')
     view()
+    await openAll()
     fireEvent.change(await screen.findByLabelText('New shop in India'), { target: { value: 'D Mart' } })
     fireEvent.click(screen.getByRole('button', { name: /add shop/i }))
     expect(await screen.findByText(/D Mart/)).toBeTruthy()
@@ -137,7 +141,11 @@ describe('Settings screen', () => {
   it('hides a place and shows it under hidden places', async () => {
     await addPlace(ctx(), 'NTUC')
     view()
+    await openAll()
     fireEvent.click(await screen.findByRole('button', { name: /hide NTUC/i }))
+    expect(await screen.findByText(/Hide NTUC\?/)).toBeTruthy()
+    expect(screen.queryByText(/hidden places/i)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, hide it' }))
     expect(await screen.findByText(/hidden places/i)).toBeTruthy()
     fireEvent.click(await screen.findByRole('button', { name: /show NTUC again/i }))
     await waitFor(() => expect(screen.queryByText(/hidden places/i)).toBeNull())
@@ -155,6 +163,66 @@ describe('Settings screen', () => {
     view(session('h1', { signOut: async () => { out++ } }))
     expect(screen.getByText(/Signed in as Sam/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /sign out/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, sign out' }))
     expect(out).toBe(1)
   })
 })
+
+describe('shop notes in Settings', () => {
+  it('sets and changes a shop note such as which card to use', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const shop = await addShop(ctx(), place, 'Giant', '')
+    render(<Settings />, { wrapper: withSession(session()) })
+    await openAll()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add note' }))
+    fireEvent.change(await screen.findByLabelText('Note for shop Giant'), { target: { value: 'Use the blue card' } })
+    fireEvent.blur(screen.getByLabelText('Note for shop Giant'))
+    await waitFor(async () => expect((await db.shops.get(shop))!.note).toBe('Use the blue card'))
+  })
+})
+
+describe('categories', () => {
+  it('deletes a category after asking, and its items fall back to Other', async () => {
+    const dairy = await addCategory(ctx(), 'Dairy')
+    const item = await addItem(ctx(), { name: 'Milk', categoryId: dairy, note: '', sources: [] })
+    render(<Settings />, { wrapper: withSession(session()) })
+    await openAll(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete category Dairy' }))
+    expect(await screen.findByText(/1 item uses it/i)).toBeTruthy()
+    expect((await db.categories.get(dairy))!.deleted_at).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete it' }))
+    await waitFor(async () => expect((await db.categories.get(dairy))!.deleted_at).not.toBeNull())
+    await waitFor(async () => expect((await db.items.get(item))!.category_id).toBeNull())
+  })
+})
+
+describe('Sign out', () => {
+  it('asks first, and only signs out on yes', async () => {
+    let out = 0
+    render(<SessionContext.Provider value={session('h1', { signOut: async () => { out++ } })}><Settings /></SessionContext.Provider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    expect(out).toBe(0)
+    fireEvent.click(await screen.findByRole('button', { name: 'No, stay signed in' }))
+    expect(out).toBe(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, sign out' }))
+    await waitFor(() => expect(out).toBe(1))
+  })
+})
+
+describe('pressing Enter in the add boxes', () => {
+  it('adds a place, a shop and a category', async () => {
+    const place = await addPlace(ctx(), 'India')
+    render(<Settings />, { wrapper: withSession(session()) })
+    await openAll()
+    for (const [label, text] of [['New place name', 'Costco'], ['New shop in India', 'DMart'], ['New category name', 'Spices']] as const) {
+      fireEvent.change(await screen.findByLabelText(label), { target: { value: text } })
+      fireEvent.keyDown(screen.getByLabelText(label), { key: 'Enter' })
+    }
+    await waitFor(async () => expect((await db.places.toArray()).map((p) => p.name).sort()).toEqual(['Costco', 'India']))
+    await waitFor(async () => expect((await db.shops.toArray()).map((p) => p.name)).toEqual(['DMart']))
+    await waitFor(async () => expect((await db.categories.toArray()).map((p) => p.name)).toEqual(['Spices']))
+    expect(place).toBeTruthy()
+  })
+})
+

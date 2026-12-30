@@ -60,6 +60,9 @@ async function tryApply(db: D1Database, { householdId, userId, ops, now }: Args)
     const existing = rows.get(k) ?? undefined
     if (existing && existing.household_id !== householdId) { rejected.push(reject(op.id, 'bad_reference')); continue }
 
+    // Nobody ticks in someone else's name.
+    if (op.table === 'ticks' && op.kind === 'upsert' && 'user_id' in op.fields && op.fields.user_id !== userId) { rejected.push(reject(op.id, 'bad_reference')); continue }
+
     if (op.kind === 'upsert') {
       const spec = TABLE_SPECS[op.table]
       if (!existing && spec.required.some((f) => !(f in op.fields))) { rejected.push(reject(op.id, 'missing_field')); continue }
@@ -98,15 +101,7 @@ async function tryApply(db: D1Database, { householdId, userId, ops, now }: Args)
   ]
   for (const k of dirty) {
     const row = { ...rows.get(k)!, rev: newRev }
-    const table = k.slice(0, k.indexOf(':')) as SyncedTable
-    const cols = columnsOf(table)
-    const sets = cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')
-    statements.push(
-      db.prepare(
-        `INSERT INTO ${table} (${cols.join(', ')}) SELECT ${cols.map(() => '?').join(', ')} ${guard} ` +
-        `ON CONFLICT(id) DO UPDATE SET ${sets} WHERE ${table}.household_id = excluded.household_id`,
-      ).bind(...valuesOf(table, row), ...guardBinds),
-    )
+    statements.push(guardedUpsert(db, k.slice(0, k.indexOf(':')) as SyncedTable, row, guard, guardBinds))
   }
   statements.push(...record(guard, guardBinds))
 
@@ -149,3 +144,15 @@ function sourceTombstone(op: Op, ctx: { now: number; userId: string; householdId
   const [item_id, place_id, shop] = op.rowId.split('|')
   return applyOp(undefined, { ...op, kind: 'upsert', ts: 0, fields: { item_id, place_id, shop_id: shop === 'none' ? '' : shop } }, ctx)
 }
+
+/** An insert-or-update of one row that only happens while this request's batch stamp is on the household. */
+export function guardedUpsert(db: D1Database, table: SyncedTable, row: Row, guard: string, guardBinds: unknown[]): D1PreparedStatement {
+  const cols = columnsOf(table)
+  const sets = cols.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')
+  return db.prepare(
+    `INSERT INTO ${table} (${cols.join(', ')}) SELECT ${cols.map(() => '?').join(', ')} ${guard} ` +
+    `ON CONFLICT(id) DO UPDATE SET ${sets} WHERE ${table}.household_id = excluded.household_id`,
+  ).bind(...valuesOf(table, row), ...guardBinds)
+}
+
+export const BATCH_GUARD = 'WHERE (SELECT batch_id FROM households WHERE id = ?) = ?'

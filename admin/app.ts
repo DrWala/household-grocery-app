@@ -58,8 +58,8 @@ export function createAdminApp(db: D1Database, opts: { appUrl: string }) {
     const people = (await listPeople(db)).filter((p) => !p.removedAt)
     const rows = people.map((p) => {
       const others = hs.filter((h) => !p.households.some((x) => x.id === h.id))
-      return `<tr><td>${esc(p.name)}</td><td>${p.households.map((h) => `${esc(h.name)} <form class="inline" method="post" action="/people/${esc(p.id)}/remove-household"><input type="hidden" name="household" value="${esc(h.id)}"><button title="Remove from ${esc(h.name)}">×</button></form>`).join('<br>') || '<span class="muted">none yet</span>'}</td><td>
-${others.length ? `<form class="inline" method="post" action="/people/${esc(p.id)}/add-household"><select name="household">${others.map((h) => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select> <button>Add</button></form><br>` : ''}
+      return `<tr><td>${esc(p.name)}</td><td>${p.households.map((h) => `${esc(h.name)} <form class="inline" method="post" action="/people/${esc(p.id)}/remove-household"><input type="hidden" name="household" value="${esc(h.id)}"><button title="Remove from ${esc(h.name)}">Remove</button></form>`).join('<br>') || '<span class="muted">none yet</span>'}
+${others.length ? `<form class="add-to" method="post" action="/people/${esc(p.id)}/add-household"><label>Also add to <select name="household">${others.map((h) => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select></label> <button>Add to household</button></form>` : ''}</td><td>
 <form class="inline" method="post" action="/people/${esc(p.id)}/new-phone"><button>New phone code</button></form>
 <form class="inline" method="post" action="/people/${esc(p.id)}/sign-out"><button>Sign out everywhere</button></form>
 <form class="inline" method="post" action="/people/${esc(p.id)}/remove" onsubmit="return confirm('Remove ${esc(p.name)} and sign them out?')"><button>Remove person</button></form></td></tr>`

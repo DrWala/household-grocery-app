@@ -1,0 +1,315 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { readFileSync } from 'node:fs'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SessionContext, type Session } from '../../src/client/auth/session'
+import { useWakeLock } from '../../src/client/components/WakeLock'
+import { addEntry, tick } from '../../src/client/data/entries'
+import { addItem } from '../../src/client/data/items'
+import { addCategory, addPlace, addShop } from '../../src/client/data/places'
+import { GroceryDb } from '../../src/client/db/db'
+import { PlaceList } from '../../src/client/screens/PlaceList'
+
+let db: GroceryDb
+let n = 0
+beforeEach(async () => {
+  db = new GroceryDb(`pls-${++n}-${Math.random()}`)
+  await db.meta.put({ key: 'members:h1', value: [{ id: 'u1', name: 'Sam' }, { id: 'u2', name: 'Dad' }] })
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+})
+afterEach(() => { vi.unstubAllGlobals(); document.body.innerHTML = '' })
+const ctx = (userId = 'u1') => ({ db, householdId: 'h1', userId })
+const session = (): Session => ({
+  user: { id: 'u1', name: 'Sam' }, households: [{ id: 'h1', name: 'Our home' }], db,
+  signOut: async () => {}, signedOut: () => {}, refresh: () => {}, activeHouseholdId: 'h1', setActiveHouseholdId: () => {},
+})
+const view = (placeId: string) => render(<SessionContext.Provider value={session()}><PlaceList placeId={placeId} /></SessionContext.Provider>)
+
+async function listOf(names: string[], opts: { category?: string | null; shop?: string | null } = {}) {
+  const place = await addPlace(ctx(), 'NTUC')
+  const entries: string[] = []
+  for (const name of names) {
+    const item = await addItem(ctx(), { name, categoryId: opts.category ?? null, note: '', sources: [{ placeId: place, shopId: opts.shop ?? null }] })
+    entries.push(await addEntry(ctx(), { itemId: item, placeId: place, shopId: opts.shop ?? null, quantity: name === 'Milk' ? '2 packs' : '' }))
+  }
+  return { place, entries }
+}
+const rowNames = () => screen.queryAllByRole('button', { name: /^(Milk|Bread|Cheese|Eggs)/ }).map((b) => b.textContent!.match(/^(Milk|Bread|Cheese|Eggs)/)![0])
+
+describe('ticking', () => {
+  it('moves an entry to the basket with the ticker\'s name, and tapping it again puts it back', async () => {
+    const { place } = await listOf(['Milk', 'Bread'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /^Milk/ }))
+    await screen.findByText(/ticked by Sam/i)
+    expect(screen.getByRole('heading', { name: /in the basket/i })).toBeTruthy()
+    expect(screen.getByText(/1 of 2/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Milk/ }))
+    await waitFor(() => expect(screen.queryByText(/ticked by/i)).toBeNull())
+    expect(screen.getByText(/0 of 2/)).toBeTruthy()
+  })
+
+  it('shows another person\'s tick with their name, and "Someone" when the name is not known', async () => {
+    const { place, entries } = await listOf(['Milk', 'Bread'])
+    await tick(ctx('u2'), entries[0]); await tick(ctx('u9'), entries[1])
+    view(place)
+    await screen.findByText(/ticked by Dad/i)
+    expect(screen.getByText(/ticked by Someone/i)).toBeTruthy()
+  })
+
+  it('works with the network down and reads nothing from it for the list itself', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /^Milk/ }))
+    await screen.findByText(/ticked by Sam/i)
+  })
+
+  it('the tick target is at least 48px high', () => {
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const rule = css.match(/\.tick\s*\{[^}]*\}/)![0]
+    expect(Number(rule.match(/min-height:\s*(\d+)px/)![1])).toBeGreaterThanOrEqual(48)
+  })
+})
+
+describe('headings (spec 3.4.1)', () => {
+  it('shows no shop heading for a place with no shops and no category heading for a single category', async () => {
+    const dairy = await addCategory(ctx(), 'Dairy')
+    const { place } = await listOf(['Milk', 'Cheese'], { category: dairy })
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(screen.queryByRole('heading', { name: 'Any shop' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Dairy' })).toBeNull()
+  })
+
+  it('shows shop headings with their notes, and category headings when a shop has several', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', 'closes at 10')
+    const dairy = await addCategory(ctx(), 'Dairy'); const veg = await addCategory(ctx(), 'Veg')
+    for (const [name, cat] of [['Milk', dairy], ['Kale', veg]] as const) {
+      const item = await addItem(ctx(), { name, categoryId: cat, note: '', sources: [{ placeId: place, shopId: giant }] })
+      await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    }
+    view(place)
+    expect((await screen.findByRole('heading', { name: /Giant/ })).textContent).toContain('closes at 10')
+    expect(screen.getByRole('heading', { name: 'Dairy' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Veg' })).toBeTruthy()
+  })
+})
+
+describe('reordering', () => {
+  it('Move down in the details sheet changes the order and it stays that way after the screen is reopened', async () => {
+    const { place } = await listOf(['Milk', 'Bread', 'Cheese'])
+    const first = view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(rowNames()).toEqual(['Milk', 'Bread', 'Cheese'])
+    fireEvent.click(screen.getByRole('button', { name: 'Details for Milk' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Move down' }))
+    await waitFor(() => expect(rowNames()).toEqual(['Bread', 'Milk', 'Cheese']))
+    first.unmount()
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(rowNames()).toEqual(['Bread', 'Milk', 'Cheese'])
+  })
+
+  it('shows drag handles on entries, categories and shops that have something to swap with, and no arrows', async () => {
+    const dairy = await addCategory(ctx(), 'Dairy'); const veg = await addCategory(ctx(), 'Veg')
+    const place = await addPlace(ctx(), 'NTUC')
+    for (const [name, cat] of [['Milk', dairy], ['Kale', veg]] as const) {
+      const item = await addItem(ctx(), { name, categoryId: cat, note: '', sources: [{ placeId: place, shopId: null }] })
+      await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '' })
+    }
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(screen.getByRole('button', { name: 'Drag to reorder Dairy' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Drag to reorder Veg' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Move .* (up|down)$/ })).toBeNull()
+    // each category holds one entry, so an entry has nothing to swap with
+    expect(screen.queryByRole('button', { name: 'Drag to reorder Milk' })).toBeNull()
+  })
+
+  it('hides every handle when there is nothing to swap with', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', '')
+    const item = await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ })).toHaveLength(0)
+  })
+
+  it('keeps the handle\'s space when there is no handle, so rows do not jump sideways between one item and two', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', '')
+    const item = await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    view(place)
+    const row = (await screen.findByRole('button', { name: /^Milk/ })).closest('.entry') as HTMLElement
+    expect(row.querySelector('.handle-spacer')).not.toBeNull()
+    expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ })).toHaveLength(0)
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const width = (sel: string) => css.match(new RegExp(`\\${sel}\\s*\\{[^}]*width:\\s*(\\d+)px`))?.[1]
+    expect(width('.handle-spacer')).toBe(width('.handle'))
+  })
+
+  it('two entries under one heading can be dragged, so both get handles', async () => {
+    const place = await addPlace(ctx(), 'NTUC')
+    for (const name of ['Milk', 'Eggs']) {
+      const item = await addItem(ctx(), { name, categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
+      await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '' })
+    }
+    view(place)
+    expect(await screen.findByRole('button', { name: 'Drag to reorder Milk' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Drag to reorder Eggs' })).toBeTruthy()
+  })
+})
+
+describe('leaving the list', () => {
+  it('"Lists" at the top goes to the Lists home, not back through whatever was open before', async () => {
+    const { place } = await listOf(['Milk'])
+    location.hash = `#/need/${place}`; location.hash = `#/place/${place}`
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /Lists/ }))
+    expect(location.hash).toBe('#/')
+  })
+
+  it('small buttons are at least 48px high', () => {
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const rule = css.match(/\.btn\.small\s*\{[^}]*\}/g)!.join(' ')
+    expect(Number(rule.match(/min-height:\s*(\d+)px/)![1])).toBeGreaterThanOrEqual(48)
+  })
+})
+
+describe('entry details', () => {
+  it('edits quantity and note, sending only what changed, and can remove the entry', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog')
+    fireEvent.change(within(sheet).getByLabelText('Quantity'), { target: { value: '3 packs' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }))
+    await waitFor(async () => expect((await db.entries.toArray())[0].quantity).toBe('3 packs'))
+    fireEvent.click(screen.getByRole('button', { name: 'Details for Milk' }))
+    fireEvent.click(await screen.findByRole('button', { name: /remove from list/i }))
+    await waitFor(async () => expect((await db.entries.toArray())[0].status).toBe('removed'))
+    expect(screen.queryByRole('button', { name: /^Milk/ })).toBeNull()
+  })
+
+  it('moves an entry to another list', async () => {
+    const { place } = await listOf(['Milk'])
+    const other = await addPlace(ctx(), 'India')
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    fireEvent.change(await screen.findByLabelText(/move to another list/i), { target: { value: other } })
+    await waitFor(async () => expect((await db.entries.toArray())[0].place_id).toBe(other))
+  })
+})
+
+describe('keeping the screen awake', () => {
+  function Probe() { useWakeLock(); return null }
+
+  it('asks for a screen wake lock while open and releases it on leaving', async () => {
+    const release = vi.fn(async () => {})
+    const request = vi.fn(async () => ({ release }))
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { wakeLock: { request } }))
+    const { unmount } = render(<Probe />)
+    await waitFor(() => expect(request).toHaveBeenCalledWith('screen'))
+    unmount()
+    await waitFor(() => expect(release).toHaveBeenCalled())
+  })
+
+  it('does nothing, and does not throw, when the phone has no wake lock', () => {
+    expect(() => render(<Probe />).unmount()).not.toThrow()
+  })
+
+  it('does not throw when the request is refused', async () => {
+    const request = vi.fn(async () => { throw new DOMException('no', 'NotAllowedError') })
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { wakeLock: { request } }))
+    expect(() => render(<Probe />).unmount()).not.toThrow()
+    await waitFor(() => expect(request).toHaveBeenCalled())
+  })
+})
+
+describe('the entry Edit sheet', () => {
+  it('keeps a typed quantity when the entry is moved to another list', async () => {
+    const { place } = await listOf(['Milk'])
+    const malaysia = await addPlace(ctx(), 'Malaysia')
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.change(within(sheet).getByLabelText('Quantity'), { target: { value: '5 packs' } })
+    fireEvent.change(within(sheet).getByLabelText('Move to another list'), { target: { value: malaysia } })
+    await waitFor(async () => expect((await db.entries.toArray()).find((e) => e.place_id === malaysia)?.quantity).toBe('5 packs'))
+  })
+
+  it('keeps a typed quantity when the entry is moved to another shop', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', ''); const lotus = await addShop(ctx(), place, 'Lotus', '')
+    const item = await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: giant }, { placeId: place, shopId: lotus }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: giant, quantity: '' })
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.change(within(sheet).getByLabelText('Quantity'), { target: { value: '3 tubs' } })
+    fireEvent.change(within(sheet).getByLabelText('Move to another shop'), { target: { value: lotus } })
+    await waitFor(async () => expect((await db.entries.toArray())[0]).toMatchObject({ shop_id: lotus, quantity: '3 tubs' }))
+  })
+
+  it('has Save pinned in the actions area at the bottom', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    const actions = sheet.querySelector('.sheet-actions') as HTMLElement
+    expect(within(actions).getByRole('button', { name: /^save$/i })).toBeTruthy()
+    expect(sheet.lastElementChild).toBe(actions)
+  })
+})
+
+describe('the Finish shopping button', () => {
+  it('is a plain button while nothing is ticked and the main one once something is', async () => {
+    const { place, entries } = await listOf(['Milk', 'Bread'])
+    view(place)
+    const btn = await screen.findByRole('button', { name: 'Finish shopping' })
+    expect(btn.classList.contains('primary')).toBe(false)
+    await tick(ctx(), entries[0])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Finish shopping' }).classList.contains('primary')).toBe(true))
+  })
+})
+
+describe('tapping outside a sheet', () => {
+  it('does not throw away what was typed in the entry sheet', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.change(within(sheet).getByLabelText('Quantity'), { target: { value: '3 kg' } })
+    fireEvent.click(document.querySelector('.scrim') as HTMLElement)
+    expect(screen.queryByRole('dialog', { name: 'Milk' })).not.toBeNull()
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Milk' })).toBeNull())
+  })
+
+  it('still closes when nothing was typed', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.click(document.querySelector('.scrim') as HTMLElement)
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Milk' })).toBeNull())
+  })
+})
+
+describe('Remove from list', () => {
+  it('shows an Undo strip that puts the entry back with its quantity', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Remove from list' }))
+    const strip = await screen.findByRole('status', { name: 'Removed' })
+    expect(strip.textContent).toMatch(/Removed Milk/)
+    await waitFor(async () => expect((await db.entries.toArray())[0].status).toBe('removed'))
+    fireEvent.click(within(strip).getByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect((await db.entries.toArray())[0]).toMatchObject({ status: 'to_buy', quantity: '2 packs' }))
+  })
+})
+

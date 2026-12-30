@@ -11,5 +11,8 @@ export function useHash(): string[] {
   return parts
 }
 
+/** The part after ? in the address, e.g. #/inventory?new=Tofu. */
+export const hashQuery = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
+
 export const go = (path: string) => { location.hash = '/' + path }
 export const back = () => history.back()

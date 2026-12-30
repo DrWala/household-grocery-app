@@ -41,3 +41,17 @@ export function useSources(): Row[] {
   const { db, householdId } = useDataCtx()
   return useLiveQuery(async () => (await db.sources.where('household_id').equals(householdId).toArray()).filter(live), [db, householdId], []) ?? []
 }
+
+/** Every entry that is still on a list (to buy or in the basket) in the active household. */
+export function useOpenEntries(): Row[] {
+  const { db, householdId } = useDataCtx()
+  return useLiveQuery(async () => (await db.entries.where('household_id').equals(householdId).toArray())
+    .filter((e) => live(e) && (e.status === 'to_buy' || e.status === 'in_basket')), [db, householdId], []) ?? []
+}
+
+/** Every shop that is not hidden, across all places of the active household. */
+export function useAllShops(): Row[] {
+  const { db, householdId } = useDataCtx()
+  return useLiveQuery(async () => (await db.shops.where('household_id').equals(householdId).toArray())
+    .filter((s) => live(s) && s.hidden_at === null).sort(byPosition), [db, householdId], []) ?? []
+}

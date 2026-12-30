@@ -91,6 +91,19 @@ describe('households and people', () => {
     expect(await memberOf('u-dad')).toEqual(['h-home'])
   })
 
+  it('People page: removing from a household says "Remove", and adding is a labelled control in the Households column, not next to the action buttons', async () => {
+    await seedAccounts(env.DB)
+    const html = await (await get('/people')).text()
+    expect(html).not.toContain('>×<')
+    expect(html).toContain('>Remove</button>')
+    const dad = html.split('<tr>').find((r) => r.includes('Dad'))!
+    const [households, actions] = dad.split('</td><td>').slice(1)
+    expect(households).toContain('Also add to')
+    expect(households).toContain('Add to household')
+    expect(actions).not.toContain('Add to household')
+    expect(actions).toContain('New phone code')
+  })
+
   it('issues a new-phone code for an existing person', async () => {
     await seedAccounts(env.DB)
     const html = await (await post('/people/u-sam/new-phone', {})).text()

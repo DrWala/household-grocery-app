@@ -8,11 +8,11 @@ Requires Node 22 (`nvm use`).
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Starts the app and API with hot reload at http://localhost:5173 (local database) |
+| `npm run dev` | Starts the app and API with hot reload (local database). Open http://localhost:5173 on this computer, or `http://<your computer's address>:5173` on a phone on the same Wi-Fi |
 | `npm run db:reset` | Wipes the local database and re-applies all migrations |
 | `npm run db:seed` | Loads sample data: two households and four invented people |
-| `npm run admin` | Owner admin tool at http://127.0.0.1:8788 (local data only, this computer only) |
-| `npm run phone` | Builds and serves over plain `http://` on your Wi-Fi for real phones (no offline or install testing) |
+| `npm run admin` | Owner admin tool at http://127.0.0.1:8788 (local data only, this computer only). Restarts itself when you edit `admin/`; refresh the browser tab to see it |
+| `npm run phone` | Same idea as `dev` for phones, but serves a finished build (no hot reload) on port 4173. Use it to check the built app. No offline or install testing |
 | `npm test` | Unit and API tests |
 | `npm run test:e2e` | Browser tests against a production-style build |
 | `npm run icons` | Regenerates the app icons |
@@ -24,7 +24,7 @@ Requires Node 22 (`nvm use`).
 3. In the admin tool, People, enter a name and tick a household, then "Create invite". The code and QR are shown once.
 4. In a second browser profile, open the link (`/join#CODE`) or the app, and type the code.
 
-For a real phone, run `npm run phone` and `APP_URL=http://<your computer's address>:4173 npm run admin`, so the QR points at the phone address.
+For a real phone, run `npm run dev` and `APP_URL=http://<your computer's address>:5173 npm run admin`, so the QR points at the phone address (use port 4173 if you run `npm run phone` instead). The phone must be on the same Wi-Fi, and your computer's firewall must allow incoming connections for `node`.
 
 ## Test clock
 
@@ -41,6 +41,22 @@ Use two browser profiles (or one normal and one private window) so they are two 
 5. Other people's changes arrive when you open the app, come back to it, reconnect, change something yourself, or press Refresh. There is no timer polling (it is left out on purpose to save battery).
 
 Offline testing needs `http://localhost` (the service worker does not exist on plain `http://` over the network, so a real phone only gets the online parts until Phase 6). Run `npm run build && npx vite preview` (or `npm run test:e2e`) to get the service worker; `npm run dev` has none.
+
+## Trying the shopping lists on your computer (Phase 3)
+
+You need two people to see sync properly. Use two browser profiles (or one normal and one private window) on `http://localhost:5173`, each joined with its own invite code (see "Inviting someone locally").
+
+A practice shop, start to finish:
+
+1. Profile A: Settings → add places (for example NTUC and Malaysia) and a few shops; Inventory → add items and tick where each can be bought. An item tagged for two places appears only on the list you choose.
+2. Lists → open a place → **I need something**. It shows everything bought there, grouped by shop; tap items to add them, type a quantity if you like, and tap **Done**. Type in the search box (try a typo like "mlik") to search all items or create a new one. Opening it adds nothing by itself.
+3. Profile B: pull down or tap Refresh. B sees A's list. Tick things on both; ticks show who and when. Without refreshing, the list screens also check gently on their own (after 30 seconds, then less often when nothing changes).
+4. Tap **Edit** on an item for quantity, notes, moving it to another shop or list, and Move up / Move down. Drag the handle on the left of an item, a category heading or a shop heading to reorder. A handle only appears when there is something to swap with; a removed item comes back in its old position when added again.
+5. **Finish shopping** clears what you chose (your own ticks are chosen for you; other people's are listed apart). **Recently bought** (on the Lists tab) lets you put things back.
+6. In DevTools → Network, set **Offline** and repeat any of the above; it all works and sends when you go back online.
+7. The 7-day clear: with the test clock (see "Test clock"), move the server eight days ahead and pull to refresh; things ticked and never finished clear by themselves and appear under Recently bought as "cleared automatically".
+
+**Still to do by hand (not covered by the automatic tests):** a practice shop with about 20 items and two real phones, one-handed ticking and dragging with a thumb, in a shop with poor signal. That is part of the Phase 5 home trial.
 
 ### Admin: Logs and Minimum version
 

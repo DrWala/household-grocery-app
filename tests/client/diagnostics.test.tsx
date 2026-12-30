@@ -133,6 +133,11 @@ describe('Diagnostics screen', () => {
     return { syncNow, checkForUpdate }
   }
 
+  it('keeps the link to the Phase 0 sample-data prototype here, away from the home screen', () => {
+    setup()
+    expect(screen.getByRole('link', { name: /phase 0 prototype/i }).getAttribute('href')).toBe('#/proto')
+  })
+
   it('shows build, connection, last sync, waiting changes, last error and the household', () => {
     setup()
     for (const t of ['Build number', 'Online', 'Last successful sync', 'Waiting changes', 'Last error', 'Household', 'Our home', 'The server answered with status 500'])

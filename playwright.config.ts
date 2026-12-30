@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 // Tests run against a built app served locally (never the hot-reload server), on a throwaway database.
 export default defineConfig({
   testDir: 'tests/e2e',
+  timeout: 120_000, // a whole shopping trip with two phones takes a while
   fullyParallel: false,
   workers: 1,
   reporter: 'list',

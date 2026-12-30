@@ -3,6 +3,7 @@ import { cloudflare } from '@cloudflare/vite-plugin'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vite'
+import { devWorkerConfig } from './scripts/dev-config.ts'
 
 /** Build numbers only ever go up: one per commit. */
 const buildNumber = (() => {
@@ -10,13 +11,13 @@ const buildNumber = (() => {
 })()
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode, command }) => ({
   // Development-only code (test clock, insecure-cookie switch) is compiled out of `--mode production` builds.
   define: { __DEV_TOOLS__: JSON.stringify(mode !== 'production'), __BUILD_NUMBER__: JSON.stringify(buildNumber) },
   plugins: [
     react(),
     // Tests set LOCAL_STATE_DIR so they use their own throwaway database.
-    cloudflare({ persistState: process.env.LOCAL_STATE_DIR ? { path: process.env.LOCAL_STATE_DIR } : undefined }),
+    cloudflare({ persistState: process.env.LOCAL_STATE_DIR ? { path: process.env.LOCAL_STATE_DIR } : undefined, config: devWorkerConfig(command) }),
     VitePWA({
       // A new version installs in the background and takes over the next time the app is opened.
       registerType: 'prompt',

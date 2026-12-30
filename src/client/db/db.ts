@@ -16,6 +16,9 @@ export class GroceryDb extends Dexie {
   categories!: Table<Row, string>
   items!: Table<Row, string>
   sources!: Table<Row, string>
+  entries!: Table<Row, string>
+  ticks!: Table<Row, string>
+  category_positions!: Table<Row, string>
   events!: Table<StoredEvent, number>
 
   constructor(name = 'grocery') {
@@ -29,6 +32,12 @@ export class GroceryDb extends Dexie {
       items: 'id, household_id',
       sources: 'id, household_id',
       events: '++id',
+    })
+    // Phase 3: shopping entries, ticks and category order. Existing tables and waiting changes are kept.
+    this.version(2).stores({
+      entries: 'id, household_id',
+      ticks: 'id, household_id',
+      category_positions: 'id, household_id',
     })
   }
 }

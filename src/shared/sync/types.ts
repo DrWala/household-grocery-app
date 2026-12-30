@@ -1,4 +1,4 @@
-export const SYNCED_TABLES = ['places', 'shops', 'categories', 'items', 'sources'] as const
+export const SYNCED_TABLES = ['places', 'shops', 'categories', 'items', 'sources', 'entries', 'ticks', 'category_positions'] as const
 export type SyncedTable = (typeof SYNCED_TABLES)[number]
 
 export type FieldValue = string | number | boolean | null

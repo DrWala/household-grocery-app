@@ -1,8 +1,13 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
-import { useHash, go } from './router'
+import { useHash, go, hashQuery } from './router'
+import { showsTabs } from './tabs'
 import { Lists } from './screens/Lists'
 import { Inventory } from './screens/Inventory'
 import { Settings } from './screens/Settings'
+import { PlaceList } from './screens/PlaceList'
+import { Need } from './screens/Need'
+import { Finish } from './screens/Finish'
+import { Recent } from './screens/Recent'
 import { Diagnostics } from './screens/Diagnostics'
 import PrototypeApp from './screens/prototype/PrototypeApp'
 import { Gate } from './auth/Gate'
@@ -22,19 +27,25 @@ function Shell() {
   let screen
   if (p[0] === 'inventory') screen = <Inventory />
   else if (p[0] === 'settings') screen = <Settings />
+  else if (p[0] === 'place' && p[1] && p[2] === 'finish') screen = <Finish placeId={p[1]} />
+  else if (p[0] === 'recent') screen = <Recent />
+  else if (p[0] === 'place' && p[1]) screen = <PlaceList placeId={p[1]} />
+  else if (p[0] === 'need') screen = <Need placeId={p[1]} />
   else if (p[0] === 'diagnostics') screen = <Diagnostics updater={updater} />
   else screen = <Lists />
-  const tab = ['inventory', 'settings'].includes(p[0]) ? p[0] : p[0] ? '' : 'lists'
+  // Anything under a list (place, need, finish, recent) belongs to the Lists tab, including the form opened from "I need something".
+  const fromList = p[0] === 'inventory' && hashQuery().has('new')
+  const tab = fromList ? 'lists' : ['inventory', 'settings'].includes(p[0]) ? p[0] : 'lists'
   return (
-    <div className="app">
+    <div className={'app' + (showsTabs(p) ? '' : ' no-tabs')}>
       <SyncStatus householdName={session.households.find((h) => h.id === householdId)?.name} />
       <Notices db={session.db} householdId={householdId} />
       <PullToRefresh onRefresh={() => engine.syncNow(householdId)}><main>{screen}</main></PullToRefresh>
-      <nav className="tabs" aria-label="Main">
+      {showsTabs(p) && <nav className="tabs" aria-label="Main">
         {[['lists', '', 'Lists'], ['inventory', 'inventory', 'Inventory'], ['settings', 'settings', 'Settings']].map(([k, path, label]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(path)}>{label}</button>
         ))}
-      </nav>
+      </nav>}
     </div>
   )
 }

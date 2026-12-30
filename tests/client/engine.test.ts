@@ -232,9 +232,10 @@ describe('concurrency and triggers', () => {
     it('syncs shortly after a change, once for a burst of changes', async () => {
       engine.start(() => 'h1')
       await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+      await vi.waitFor(() => expect(engine.status$.get().lastSync).not.toBeNull()) // the opening sync has finished, so a change starts a new one
       await mutate(db, 'h1', 'u1', [op('p1', 'A')])
       await mutate(db, 'h1', 'u1', [op('p2', 'B')])
-      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2), { timeout: 4000 })
       await new Promise((r) => setTimeout(r, 500))
       expect(fetch).toHaveBeenCalledTimes(2)
     })

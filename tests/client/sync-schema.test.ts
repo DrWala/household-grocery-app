@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_OPS_PER_SYNC, REJECT_MESSAGES } from '../../src/shared/sync/protocol'
-import { sourceId, validateOp } from '../../src/shared/sync/schema'
+import { categoryPositionId, sourceId, validateOp } from '../../src/shared/sync/schema'
 
 const op = (over: Record<string, unknown> = {}) => ({
   id: 'op-1', v: 1, table: 'places', rowId: 'p-1', kind: 'upsert', fields: { name: 'NTUC' }, ts: 1000, ...over,
@@ -76,6 +76,33 @@ describe('sources', () => {
 
   it('lets an unlink carry only the id', () => {
     expect(reason(src({ kind: 'delete', fields: {} }))).toBe('ok')
+  })
+})
+
+describe('entries, ticks and category positions', () => {
+  const entry = (fields: Record<string, unknown> = {}) =>
+    op({ table: 'entries', rowId: 'e1', fields: { item_id: 'i1', place_id: 'p1', shop_id: '', quantity: '2', status: 'to_buy', ...fields } })
+
+  it('accepts a normal entry and tick', () => {
+    expect(reason(entry())).toBe('ok')
+    expect(reason(op({ table: 'ticks', rowId: 't1', fields: { entry_id: 'e1', user_id: 'u1', ticked_at: 5, unticked_at: null, bought_note: '' } }))).toBe('ok')
+  })
+
+  it('only allows the known statuses and clear reasons', () => {
+    for (const s of ['to_buy', 'in_basket', 'cleared', 'removed']) expect(reason(entry({ status: s }))).toBe('ok')
+    expect(reason(entry({ status: 'done' }))).toBe('bad_type')
+    expect(reason(entry({ clear_reason: 'finished' }))).toBe('ok')
+    expect(reason(entry({ clear_reason: 'auto' }))).toBe('ok')
+    expect(reason(entry({ clear_reason: 'whenever' }))).toBe('bad_type')
+  })
+
+  it('builds category position ids from their keys, with a fixed value for no shop', () => {
+    expect(categoryPositionId('p1', null, 'c1')).toBe('p1|none|c1')
+    expect(categoryPositionId('p1', '', 'c1')).toBe('p1|none|c1')
+    expect(categoryPositionId('p1', 's1', 'c1')).toBe('p1|s1|c1')
+    const cp = (rowId: string) => op({ table: 'category_positions', rowId, fields: { place_id: 'p1', shop_id: '', category_id: 'c1', position: 'a' } })
+    expect(reason(cp('p1|none|c1'))).toBe('ok')
+    expect(reason(cp('wrong'))).toBe('bad_id')
   })
 })
 

@@ -75,6 +75,32 @@ describe('upgrades', () => {
   })
 })
 
+describe('new tables', () => {
+  it('opens a version 1 database with waiting changes as version 2, with the new tables available', async () => {
+    const name = `v1-${Math.random()}`
+    const old = new Dexie(name)
+    old.version(1).stores({ meta: 'key', outbox: '++seq, householdId', places: 'id, household_id', shops: 'id, household_id', categories: 'id, household_id', items: 'id, household_id', sources: 'id, household_id', events: '++id' })
+    await old.open()
+    await old.table('outbox').add({ householdId: 'h1', op: op('places', 'p1', { name: 'Kept' }) })
+    await old.table('places').put({ id: 'p1', household_id: 'h1', name: 'Kept' })
+    old.close()
+    const upgraded = new GroceryDb(name)
+    await upgraded.open()
+    expect(await countPending(upgraded, 'h1')).toBe(1)
+    expect((await upgraded.places.get('p1'))!.name).toBe('Kept')
+    expect(await upgraded.entries.count()).toBe(0)
+    expect(await upgraded.ticks.count()).toBe(0)
+    expect(await upgraded.category_positions.count()).toBe(0)
+  })
+
+  it('wipes the new tables with the household', async () => {
+    await mutate(db, 'h1', 'u1', [op('places', 'p1', { name: 'A' }), { id: 'e-op', v: 1, table: 'entries', rowId: 'e1', kind: 'upsert', fields: { item_id: 'i', place_id: 'p1', shop_id: '', status: 'to_buy' }, ts: 1000 }], 5000)
+    expect(await db.entries.count()).toBe(1)
+    await wipeHousehold(db, 'h1')
+    expect(await db.entries.count()).toBe(0)
+  })
+})
+
 describe('wiping', () => {
   beforeEach(async () => {
     await mutate(db, 'h1', 'u1', [op('places', 'p1', { name: 'One' })], 5000)
