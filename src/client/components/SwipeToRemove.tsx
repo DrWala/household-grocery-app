@@ -42,6 +42,8 @@ export function SwipeToRemove({ label, onRemove, children }: { label: string; on
           start.current = null
         }}
         onTouchCancel={() => { setDrag(null); start.current = null }}
+        // While open, the first tap on the row only closes it; it must not also tick or open the item.
+        onClickCapture={(e) => { if (open) { e.stopPropagation(); e.preventDefault(); setOpen(false) } }}
       >
         {children}
       </div>

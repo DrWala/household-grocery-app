@@ -24,12 +24,13 @@ export function PlaceList({ placeId }: { placeId: string }) {
   const [open, setOpen] = useState<{ view: EntryView; where: Where | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [shopOnly, setShopOnly] = useState<string | null>(() => hashQuery().get('shop')) // set when coming from a shop button on the Lists home
-  const undo = useUndo()
+  const undo = useUndo(5, 'above-bar')
   useWakeLock()
   usePolling()
 
   const place = places.find((p) => p.id === placeId)
   const run = async (fn: () => Promise<unknown>) => {
+    undo.clear() // a new action replaces the old Undo
     try { await fn(); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
   if (!list) return <Top title={(place?.name as string) ?? 'List'} backLabel="Lists" onBack={() => go('')} />

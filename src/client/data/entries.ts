@@ -90,7 +90,9 @@ export async function restoreEntry(c: DataCtx, id: string): Promise<void> {
   if (!live(e, c) || e.status !== 'removed') return
   const again = (await c.db.entries.where('household_id').equals(c.householdId).toArray())
     .some((x) => x.deleted_at === null && x.status === 'to_buy' && x.item_id === e.item_id && x.place_id === e.place_id)
-  if (!again) await send(c, [upsert('entries', id, { status: 'to_buy' })])
+  // Something that was already ticked goes back into the basket, not under To buy, where it could be ticked twice.
+  const ticked = (await validTicks(c, id)).length > 0
+  if (!again) await send(c, [upsert('entries', id, { status: ticked ? 'in_basket' : 'to_buy' })])
 }
 
 const validTicks = async (c: DataCtx, entryId: string) =>

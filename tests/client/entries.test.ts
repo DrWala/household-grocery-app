@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addEntry, editEntry, findOpenEntry, finishShopping, hideItemAndRemoveEntries, moveToList, putBack, removeEntry, setBoughtNote, tick, untick } from '../../src/client/data/entries'
+import { restoreEntry, addEntry, editEntry, findOpenEntry, finishShopping, hideItemAndRemoveEntries, moveToList, putBack, removeEntry, setBoughtNote, tick, untick } from '../../src/client/data/entries'
 import { addItem, hideItem } from '../../src/client/data/items'
 import { addPlace, addShop, hidePlace, hideShop } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
@@ -373,6 +373,25 @@ describe('moving onto a list that already has the item', () => {
     await addEntry(ctx(), { itemId: milk, placeId: other, shopId: null, quantity: '1' })
     await expect(moveToList(ctx(), a, other, null)).rejects.toThrow(/already on/i)
     expect(await db.entries.get(a)).toMatchObject({ place_id: place, status: 'to_buy' })
+  })
+})
+
+describe('Undo of removing something that was already in the basket', () => {
+  it('puts it back in the basket, not under To buy, so it is not ticked twice', async () => {
+    const { place, milk } = await setup()
+    const e = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '2' })
+    await tick(ctx(), e)
+    await removeEntry(ctx(), e)
+    await restoreEntry(ctx(), e)
+    expect((await db.entries.get(e))!.status).toBe('in_basket')
+    expect((await db.ticks.toArray()).filter((t) => t.unticked_at === null)).toHaveLength(1)
+  })
+  it('still restores an untouched entry to To buy', async () => {
+    const { place, milk } = await setup()
+    const e = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '2' })
+    await removeEntry(ctx(), e)
+    await restoreEntry(ctx(), e)
+    expect((await db.entries.get(e))!.status).toBe('to_buy')
   })
 })
 
