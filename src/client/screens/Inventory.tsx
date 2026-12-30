@@ -76,12 +76,12 @@ export function Inventory() {
         </button>
       )}
       {items.length === 0 && !q.trim() && <p className="empty">No items yet. Tap Add item to start your inventory.</p>}
-      {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} onClose={() => setSheet(null)} onOpen={(id) => openSheet(id)} onRemember={setRemembered} />}
+      {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} onClose={() => setSheet(null)} onOpen={(id) => openSheet(id)} onRemember={(d) => setRemembered((r) => ({ ...r, ...d }))} />}
     </>
   )
 }
 
-function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string | null; defaults: Defaults; onClose: () => void; onOpen: (id: string) => void; onRemember: (d: Defaults) => void }) {
+function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string | null; defaults: Defaults; onClose: () => void; onOpen: (id: string) => void; onRemember: (d: Partial<Defaults>) => void }) {
   const ctx = useDataCtx()
   const items = useItems({ includeHidden: true })
   const places = usePlaces()
@@ -165,7 +165,7 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
         // Only what this person changed is sent, so someone else's edit to another field is never overwritten.
         const patch: { name?: string; categoryId?: string | null; note?: string } = {}
         if (nameValue !== name(existing!)) patch.name = nameValue
-        if (cid !== ((existing!.category_id as string | null) ?? null)) patch.categoryId = cid
+        if (cid !== ((existing!.category_id as string | null) ?? null)) { patch.categoryId = cid; onRemember({ categoryId: cid }) }
         if (noteValue !== ((existing!.note as string) ?? '')) patch.note = noteValue
         if (Object.keys(patch).length) await editItem(ctx, id, patch)
         for (const l of links) {

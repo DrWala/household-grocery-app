@@ -623,3 +623,35 @@ describe('a new category typed but not added', () => {
   })
 })
 
+describe('the category carries over to the next new item', () => {
+  it('after a plain Save with a newly typed category, the next Add item starts with it', async () => {
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    let sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Soap' } })
+    fireEvent.change(within(sheet).getByLabelText('Category'), { target: { value: '__new__' } })
+    fireEvent.change(await within(sheet).findByLabelText('New category name'), { target: { value: 'Cleaning' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const cat = (await db.categories.toArray())[0]
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    sheet = await screen.findByRole('dialog', { name: /new item/i })
+    await waitFor(() => expect((within(sheet).getByLabelText('Category') as HTMLSelectElement).value).toBe(cat.id))
+  })
+
+  it('an existing item\'s category chosen while editing is also the start for the next new item', async () => {
+    const dairy = await addCategory(ctx(), 'Dairy')
+    await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [] })
+    view(<Inventory />)
+    fireEvent.click(await screen.findByText('Milk'))
+    let sheet = await screen.findByRole('dialog', { name: /edit item/i })
+    await within(sheet).findByRole('option', { name: 'Dairy' })
+    fireEvent.change(within(sheet).getByLabelText('Category'), { target: { value: dairy } })
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    sheet = await screen.findByRole('dialog', { name: /new item/i })
+    await waitFor(() => expect((within(sheet).getByLabelText('Category') as HTMLSelectElement).value).toBe(dairy))
+  })
+})
+
