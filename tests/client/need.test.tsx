@@ -326,7 +326,7 @@ describe('Create opens the same new-item form as Inventory', () => {
     expect(location.hash.startsWith('#/inventory?')).toBe(true)
     expect(q.get('new')).toBe('Tofu')
     expect(q.get('place')).toBe(ntuc)
-    expect(q.get('back')).toBe(`need/${ntuc}`)
+    expect(q.get('back')).toBe(`need/${ntuc}?q=Tofu`) // the search text comes back with the person
     expect(await db.items.where('household_id').equals('h1').filter((i) => i.name === 'Tofu').count()).toBe(0)
   })
 })
@@ -421,6 +421,51 @@ describe('a place that is hidden or gone in the address', () => {
     expect(shown(box)).toBe('Choose a list…')
     expect(await screen.findByText(/Choose a list above/i)).toBeTruthy()
     expect(ntuc).toBeTruthy()
+  })
+})
+
+describe('Need and the browser history / address', () => {
+  it('Done and Back replace the screen instead of adding history, so the browser Back button does not reopen I need something', async () => {
+    const { ntuc } = await setup()
+    view(ntuc)
+    await screen.findByRole('checkbox', { name: 'All items' })
+    const before = history.length
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(location.hash).toBe(`#/place/${ntuc}`)
+    expect(history.length).toBe(before)
+  })
+  it('writes the list and shop picked on this screen into the address, remembering it came from home', async () => {
+    const { malaysia } = await setup()
+    location.hash = '#/need'
+    view()
+    choose(await listBox(), 'Malaysia')
+    await waitFor(() => expect(location.hash).toBe(`#/need/${malaysia}?from=home`))
+  })
+  it('puts a picked shop in the address too', async () => {
+    const sg = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), sg, 'NTUC', ''); await addShop(ctx(), sg, 'Avighna', '')
+    location.hash = `#/need/${sg}`
+    view(sg)
+    choose(await shopBox(), 'NTUC')
+    await waitFor(() => expect(location.hash).toBe(`#/need/${sg}?shop=${ntuc}`))
+  })
+  it('opens with the search text, All items and the from-home flag it is given', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    location.hash = `#/need/${sg}?q=ric&all=1&from=home`
+    view(sg)
+    expect((await screen.findByRole('searchbox', { name: /search/i }) as HTMLInputElement).value).toBe('ric')
+    expect((screen.getByRole('checkbox', { name: 'All items' }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('button', { name: /^← Lists$/ })).toBeTruthy()
+  })
+  it('Create takes the shop, search text, All items and from-home with it, so coming back finds the same screen', async () => {
+    const sg = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), sg, 'NTUC', ''); await addShop(ctx(), sg, 'Avighna', '')
+    location.hash = `#/need/${sg}?from=home`
+    view(sg)
+    choose(await shopBox(), 'NTUC')
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'All items' }))
+    search('Tofu')
+    fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
+    const back = new URLSearchParams(location.hash.split('?')[1]).get('back')!
+    expect(back).toBe(`need/${sg}?shop=${ntuc}&q=Tofu&all=1&from=home`)
   })
 })
 

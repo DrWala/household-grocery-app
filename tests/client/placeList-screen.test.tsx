@@ -341,6 +341,22 @@ describe('a list opened for one shop', () => {
     expect(await screen.findByRole('heading', { name: 'Any shop' })).toBeTruthy()
     expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ }).length).toBeGreaterThan(0)
   })
+  it('Finish shopping carries the shop with it', async () => {
+    const { place, ntuc } = await two()
+    location.hash = `#/place/${place}?shop=${ntuc}`
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish shopping' }))
+    expect(location.hash).toBe(`#/place/${place}/finish?shop=${ntuc}`)
+  })
+  it('Back to Lists replaces the screen instead of adding history', async () => {
+    const { place } = await two()
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    const before = history.length
+    fireEvent.click(screen.getByRole('button', { name: /^← Lists$/ }))
+    expect(location.hash).toBe('#/')
+    expect(history.length).toBe(before)
+  })
   it('has no Shop picker for a place without shops', async () => {
     const { place } = await listOf(['Milk'])
     view(place)

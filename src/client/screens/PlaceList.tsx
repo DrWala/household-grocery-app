@@ -11,7 +11,7 @@ import { mergeAnyShop, usePlaceList, type CategoryGroup, type EntryView, type Sh
 import { ago } from '../format'
 import { usePolling } from '../sync/usePolling'
 import { Heading, Sheet, Top } from '../ui'
-import { go, hashQuery } from '../router'
+import { go, hashQuery, replace } from '../router'
 
 type Where = { shopId: string | null; itemIds: string[] }
 
@@ -81,7 +81,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
 
   return (
     <>
-      <Top title={place.name as string} sub={`${progress.done} of ${progress.total} done`} backLabel="Lists" onBack={() => go('')} right={null} />
+      <Top title={place.name as string} sub={`${progress.done} of ${progress.total} done`} backLabel="Lists" onBack={() => replace('')} right={null} />
       <div className="progress" aria-hidden><i style={{ width: progress.total ? `${(progress.done / progress.total) * 100}%` : 0 }} /></div>
       <div className="actions">
         <button className="btn" onClick={() => go(`need/${placeId}${only ? `?shop=${only}` : ''}`)}>I need something</button>
@@ -162,7 +162,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
         </section>
       )}
       {undo.strip}
-      <div className="bar"><button className={'btn big' + (progress.done > 0 ? ' primary' : '')} onClick={() => go(`place/${placeId}/finish`)}>Finish shopping</button></div>
+      <div className="bar"><button className={'btn big' + (progress.done > 0 ? ' primary' : '')} onClick={() => go(`place/${placeId}/finish${only ? `?shop=${only}` : ''}`)}>Finish shopping</button></div>
       {open && (
         <EntrySheet
           view={open.view} where={open.where} shops={shops.map((s) => ({ id: s.id, name: s.name as string }))}

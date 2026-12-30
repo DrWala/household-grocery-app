@@ -679,6 +679,15 @@ describe('opened from "I need something" to create an item', () => {
     await waitFor(() => expect(location.hash).toMatch(new RegExp(`^#/need/${sg}`)))
   })
 
+  it('returns to a screen that already has a query, adding ?added= with &', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    location.hash = `#/inventory?new=Tofu&place=${sg}&shop=&back=${encodeURIComponent(`need/${sg}?shop=x&q=Tofu`)}`
+    view(<Inventory />)
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Save and add to Singapore list$/ }))
+    await waitFor(() => expect(location.hash).toMatch(new RegExp(`^#/need/${sg}\\?shop=x&q=Tofu&added=`)))
+  })
+
   it('Close goes back without adding anything', async () => {
     const sg = await addPlace(ctx(), 'Singapore')
     location.hash = `#/inventory?new=Tofu&place=${sg}&shop=&back=need/${sg}`

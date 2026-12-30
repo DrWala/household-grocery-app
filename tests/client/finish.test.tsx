@@ -257,3 +257,32 @@ describe('when someone else ticked the same entry too', () => {
   })
 })
 
+describe('Finish and the shop filter', () => {
+  it('Back returns to the same shop view by replacing the screen, and says it covers every shop', async () => {
+    const place = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), place, 'NTUC', '')
+    await addEntry(ctx(), { itemId: await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: ntuc }] }), placeId: place, shopId: ntuc, quantity: '' })
+    location.hash = `#/place/${place}/finish?shop=${ntuc}`
+    wrap(<Finish placeId={place} />)
+    expect(await screen.findByText(/Singapore · all shops/)).toBeTruthy()
+    const before = history.length
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }))
+    expect(location.hash).toBe(`#/place/${place}?shop=${ntuc}`)
+    expect(history.length).toBe(before)
+  })
+  it('after confirming it returns the same way', async () => {
+    const place = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), place, 'NTUC', '')
+    const e = await addEntry(ctx(), { itemId: await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: place, shopId: ntuc }] }), placeId: place, shopId: ntuc, quantity: '' })
+    await tick(ctx(), e)
+    location.hash = `#/place/${place}/finish?shop=${ntuc}`
+    wrap(<Finish placeId={place} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Clear 1 bought item/ }))
+    await waitFor(() => expect(location.hash).toBe(`#/place/${place}?shop=${ntuc}`))
+  })
+  it('has no all-shops note for a place without shops', async () => {
+    const { place } = await tenOnNtuc()
+    wrap(<Finish placeId={place} />)
+    await screen.findByRole('heading', { name: 'Finish shopping' })
+    expect(screen.queryByText(/all shops/)).toBeNull()
+  })
+})
+

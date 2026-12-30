@@ -6,7 +6,7 @@ import { addEntry, editEntry, moveToList, removeEntry, restoreEntry } from '../d
 import { useDataCtx, useItems, useOpenEntries, usePlaces, useShops, useSources } from '../data/hooks'
 import { ValidationError } from '../data/ops'
 import { byPosition } from '../data/positions'
-import { go, hashQuery } from '../router'
+import { go, hashQuery, replace } from '../router'
 import { defaultPlace, rememberPlace } from '../lastPlace'
 import { PlanBrowse } from './PlanBrowse'
 import { Top } from '../ui'
@@ -25,11 +25,11 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const validGiven = given && (places.length === 0 || places.some((p) => p.id === given)) ? given : undefined
   const placeId = picked ?? validGiven ?? defaultPlace(c.householdId, places)
   useEffect(() => { if (placeId && places.some((p) => p.id === placeId)) rememberPlace(c.householdId, placeId) }, [c.householdId, placeId, places])
-  const fromHome = !given
-  const [q, setQ] = useState('')
+  const fromHome = !given || hashQuery().get('from') === 'home'
+  const [q, setQ] = useState(() => hashQuery().get('q') ?? '')
   const undo = useUndo()
   const [focusItem] = useState(() => hashQuery().get('added')) // set when returning from creating an item: its quantity box gets the cursor
-  const [scope, setScope] = useState<'place' | 'all'>('place')
+  const [scope, setScope] = useState<'place' | 'all'>(() => (hashQuery().get('all') === '1' ? 'all' : 'place'))
   const [justAdded, setJustAdded] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const place = places.find((p) => p.id === placeId)
@@ -37,6 +37,16 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const shops = useShops(placeId ?? '')
   const [shopPick, setShopPick] = useState<{ place: string; shop: string } | null>(() => (given && hashQuery().get('shop') ? { place: given, shop: hashQuery().get('shop') as string } : null))
   const shop = shopPick && shopPick.place === placeId && shops.some((s) => s.id === shopPick.shop) ? shopPick.shop : ''
+  // What is picked here is written into the address (replacing, not adding), so reloading or coming back shows the same screen.
+  useEffect(() => {
+    if (!placeId || !location.hash.startsWith('#/need')) return
+    const a = new URLSearchParams(location.hash.split('?')[1] ?? '')
+    const next = new URLSearchParams()
+    if (shop) next.set('shop', shop)
+    if (fromHome) next.set('from', 'home')
+    for (const k of ['added']) if (a.get(k)) next.set(k, a.get(k)!)
+    history.replaceState(null, '', `#/need/${placeId}${next.size ? `?${next}` : ''}`)
+  }, [placeId, shop, fromHome])
   const listPath = `place/${placeId}${shop ? `?shop=${shop}` : ''}` // back to the same list, still showing the shop
   const run = async (fn: () => Promise<unknown>) => {
     undo.clear() // any new action replaces the Undo strip
@@ -45,7 +55,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
 
   const header = (
     <>
-      <Top title="I need something" sub={placeId ? undefined : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => go(fromHome || !placeId ? '' : listPath)} />
+      <Top title="I need something" sub={placeId ? undefined : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => replace(fromHome || !placeId ? '' : listPath)} />
       {error && <div className="notice" role="alert">{error}</div>}
       <div className="pickers">
         <select aria-label="List" value={placeId ?? ''} onChange={(e) => { undo.clear(); setPicked(e.target.value || null) }}>
@@ -80,7 +90,12 @@ export function Need({ placeId: given }: { placeId?: string }) {
   }
   // One way to make an item: the same form as Inventory, with what is known filled in. Saving there adds it to this list and returns here.
   const create = () => {
-    const query = new URLSearchParams({ new: q.trim(), place: placeId ?? '', shop, back: `need/${placeId}` })
+    const here = new URLSearchParams()
+    if (shop) here.set('shop', shop)
+    if (q.trim()) here.set('q', q.trim())
+    if (scope === 'all') here.set('all', '1')
+    if (fromHome) here.set('from', 'home')
+    const query = new URLSearchParams({ new: q.trim(), place: placeId ?? '', shop, back: `need/${placeId}${here.size ? `?${here}` : ''}` })
     go(`inventory?${query}`)
   }
 
@@ -126,7 +141,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
       {searching && q.trim() && matches.length === 0 && <p className="empty">Nothing matches{scope === 'place' ? '. Tick All items to search every item.' : '.'}</p>}
       {items.length === 0 && scope === 'all' && !q.trim() && <p className="empty">No items yet. Type a name above to create one.</p>}
       {undo.strip}
-      <div className="bar"><button className="btn primary" onClick={() => go(listPath)}>Done</button></div>
+      <div className="bar"><button className="btn primary" onClick={() => replace(listPath)}>Done</button></div>
     </>
   )
 }

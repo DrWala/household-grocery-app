@@ -91,7 +91,7 @@ export function Inventory() {
         </button>
       )}
       {items.length === 0 && !q.trim() && <p className="empty">No items yet. Tap Add item to start your inventory.</p>}
-      {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} then={then} onClose={(added) => { setSheet(null); if (then) { setThen(null); location.replace(`#/${then.back}${added ? `?added=${added}` : ''}`) } }} onOpen={(id) => openSheet(id)} onRemember={(d) => setRemembered((r) => ({ ...r, ...d }))} />}
+      {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} then={then} onClose={(added) => { setSheet(null); if (then) { setThen(null); location.replace(`#/${then.back}${added ? `${then.back.includes('?') ? '&' : '?'}added=${added}` : ''}`) } }} onOpen={(id) => openSheet(id)} onRemember={(d) => setRemembered((r) => ({ ...r, ...d }))} />}
     </>
   )
 }
