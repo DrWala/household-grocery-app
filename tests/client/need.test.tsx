@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
@@ -352,6 +353,14 @@ describe('opened from the home screen', () => {
 })
 
 describe('the All items box', () => {
+  it('is a normal-sized checkbox, not the 48px bordered text-field style', () => {
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const rule = css.match(/\.all-items input\[type=checkbox\]\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(rule).toMatch(/width:\s*2[0-9]px/)
+    expect(rule).toMatch(/min-height:\s*0/)
+    expect(rule).toMatch(/padding:\s*0/)
+    expect(rule).toMatch(/flex:\s*none/)
+  })
   it('sits beside the search box instead of taking a row of its own, and is off to begin with', async () => {
     const { ntuc } = await setup()
     view(ntuc)
