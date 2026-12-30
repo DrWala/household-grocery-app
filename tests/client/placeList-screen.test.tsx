@@ -273,3 +273,14 @@ describe('the entry Edit sheet', () => {
   })
 })
 
+describe('the Finish shopping button', () => {
+  it('is a plain button while nothing is ticked and the main one once something is', async () => {
+    const { place, entries } = await listOf(['Milk', 'Bread'])
+    view(place)
+    const btn = await screen.findByRole('button', { name: 'Finish shopping' })
+    expect(btn.classList.contains('primary')).toBe(false)
+    await tick(ctx(), entries[0])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Finish shopping' }).classList.contains('primary')).toBe(true))
+  })
+})
+

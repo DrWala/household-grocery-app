@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { fuzzyFilter } from '../../shared/fuzzy'
 import { CommitInput } from '../components/CommitInput'
-import { addEntry, addNewItemToList, editEntry, moveToList, removeEntry } from '../data/entries'
+import { useUndo } from '../components/Undo'
+import { addEntry, editEntry, moveToList, removeEntry, restoreEntry } from '../data/entries'
 import { useDataCtx, useItems, useOpenEntries, usePlaces, useShops, useSources } from '../data/hooks'
 import { ValidationError } from '../data/ops'
 import { byPosition } from '../data/positions'
@@ -22,7 +23,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const placeId = picked ?? given ?? (places.length === 1 ? places[0].id : undefined)
   const fromHome = !given
   const [q, setQ] = useState('')
-  const creating = useRef(false)
+  const undo = useUndo()
   const [scope, setScope] = useState<'place' | 'all'>('place')
   const [justAdded, setJustAdded] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -33,6 +34,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const shop = shopPick && shopPick.place === placeId && shops.some((s) => s.id === shopPick.shop) ? shopPick.shop : ''
   const shopName = nameOf(shops.find((s) => s.id === shop))
   const run = async (fn: () => Promise<unknown>) => {
+    undo.clear() // any new action replaces the Undo strip
     try { await fn(); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
 
@@ -60,25 +62,20 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const placeName = (id: unknown) => nameOf(places.find((p) => p.id === id))
 
   const toggle = (itemId: string, here: { id: string } | undefined) => {
-    if (here) return run(() => removeEntry(c, here.id))
+    if (here) return run(async () => { await removeEntry(c, here.id); undo.offer(`Removed ${nameOf(items.find((i) => i.id === itemId))}`, () => restoreEntry(c, here.id)) })
     setJustAdded(itemId)
     return run(() => addEntry(c, { itemId, placeId, shopId: shopFor(itemId), quantity: '' }))
   }
-  const create = async () => {
-    if (creating.current) return
-    creating.current = true
-    try {
-      await run(async () => {
-        const { itemId } = await addNewItemToList(c, { name: q, categoryId: null, placeId, shopId: shop || null, quantity: '' })
-        setJustAdded(itemId)
-      })
-    } finally { creating.current = false }
+  // One way to make an item: the same form as Inventory, with what is known filled in. Saving there adds it to this list and returns here.
+  const create = () => {
+    const query = new URLSearchParams({ new: q.trim(), place: placeId ?? '', shop, back: `need/${placeId}` })
+    go(`inventory?${query}`)
   }
 
   return (
     <>
       {header}
-      <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search items" />
+      <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => { undo.clear(); setQ(e.target.value) }} aria-label="Search items" />
       <div className="seg" role="group" aria-label="Where to search">
         <button className={scope === 'place' ? 'on' : ''} onClick={() => setScope('place')}>Items at {shopName || nameOf(place)}</button>
         <button className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All items</button>
@@ -112,10 +109,11 @@ export function Need({ placeId: given }: { placeId?: string }) {
       })}
       {q.trim() && !items.some((i) => nameOf(i).trim().toLowerCase() === q.trim().toLowerCase()) && (
         <button className="card row-btn" onClick={() => void create()}>
-          <span className="grow"><b>Create "{q.trim()}"</b><span className="muted block">Not in the inventory yet. Adds it to this list.</span></span>
+          <span className="grow"><b>Create "{q.trim()}"</b><span className="muted block">Not in the inventory yet. Opens the new-item form, then adds it to this list.</span></span>
         </button>
       )}
       {items.length === 0 && !q.trim() && <p className="empty">No items yet. Type a name above to create one.</p>}
+      {undo.strip}
       <div className="bar"><button className="btn primary big" onClick={() => go(`place/${placeId}`)}>Done</button></div>
     </>
   )

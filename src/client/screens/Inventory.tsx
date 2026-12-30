@@ -1,18 +1,21 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fuzzyFilter } from '../../shared/fuzzy'
 import type { Row } from '../../shared/sync/types'
 import { useAllShops, useCategories, useDataCtx, useItems, usePlaces, useSources } from '../data/hooks'
-import { hideItemAndRemoveEntries } from '../data/entries'
+import { addEntry, hideItemAndRemoveEntries } from '../data/entries'
 import { canHide } from '../data/guards'
 import { addItem, editItem, hideItem, linkSource, unhideItem, unlinkSource } from '../data/items'
 import { ValidationError } from '../data/ops'
 import { addCategory } from '../data/places'
+import { go, hashQuery } from '../router'
 import { Sheet, Top } from '../ui'
 
 const name = (r: Row) => r.name as string
 
 /** Where a new item starts: the name (if any), its category, and the ticked place/shop links ("placeId|shopId"). */
 type Defaults = { name: string; categoryId: string | null; chosen: Record<string, boolean> }
+/** Set when the form was opened from "I need something": the item goes on that list when saved, and the person goes back there. */
+type Then = { placeId: string; shopId: string; back: string }
 
 export function Inventory() {
   const items = useItems()
@@ -26,6 +29,16 @@ export function Inventory() {
   // What the last new item used, so the next one starts from it.
   const [remembered, setRemembered] = useState<Defaults>({ name: '', categoryId: null, chosen: {} })
   const [sheet, setSheet] = useState<{ id: string | null; defaults: Defaults; key: number } | null>(null)
+  const [then, setThen] = useState<Then | null>(null)
+  useEffect(() => {
+    const q = hashQuery()
+    const typed = q.get('new')
+    if (typed === null) return
+    const placeId = q.get('place') ?? ''; const shopId = q.get('shop') ?? ''
+    setThen({ placeId, shopId, back: q.get('back') ?? '' })
+    openSheet(null, { name: typed, chosen: placeId ? { [`${placeId}|${shopId}`]: true } : {} })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const openSheet = (id: string | null, over: Partial<Defaults> = {}) => setSheet((cur) => ({ id, defaults: { ...remembered, name: '', ...over }, key: (cur?.key ?? 0) + 1 }))
 
   const found = fuzzyFilter(items, name, q).sort((a, b) => (q.trim() ? 0 : name(a).localeCompare(name(b), 'en')))
@@ -76,12 +89,12 @@ export function Inventory() {
         </button>
       )}
       {items.length === 0 && !q.trim() && <p className="empty">No items yet. Tap Add item to start your inventory.</p>}
-      {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} onClose={() => setSheet(null)} onOpen={(id) => openSheet(id)} onRemember={(d) => setRemembered((r) => ({ ...r, ...d }))} />}
+      {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} then={then} onClose={() => { setSheet(null); if (then) { setThen(null); go(then.back) } }} onOpen={(id) => openSheet(id)} onRemember={(d) => setRemembered((r) => ({ ...r, ...d }))} />}
     </>
   )
 }
 
-function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string | null; defaults: Defaults; onClose: () => void; onOpen: (id: string) => void; onRemember: (d: Partial<Defaults>) => void }) {
+function ItemSheet({ id, defaults, then, onClose, onOpen, onRemember }: { id: string | null; defaults: Defaults; then: Then | null; onClose: () => void; onOpen: (id: string) => void; onRemember: (d: Partial<Defaults>) => void }) {
   const ctx = useDataCtx()
   const items = useItems({ includeHidden: true })
   const places = usePlaces()
@@ -158,8 +171,9 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
     try {
       if (!id) {
         const cid = await resolveCategory()
-        await createItem(cid)
+        const itemId = await createItem(cid)
         remember(cid)
+        if (then?.placeId) await addEntry(ctx, { itemId, placeId: then.placeId, shopId: then.shopId || null, quantity: '' })
       } else {
         const cid = await resolveCategory()
         // Only what this person changed is sent, so someone else's edit to another field is never overwritten.
@@ -182,8 +196,8 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
 
   return (
     <Sheet title={id ? 'Edit item' : 'New item'} onClose={onClose} actions={<>
-      {!id && <button className="btn primary" onClick={() => void saveAndAddAnother()}>Save and add another</button>}
-      <button className={'btn' + (id ? ' primary' : '')} onClick={() => void save()}>Save</button>
+      {!id && !then && <button className="btn primary" onClick={() => void saveAndAddAnother()}>Save and add another</button>}
+      <button className={'btn' + (id || then ? ' primary' : '')} onClick={() => void save()}>{then ? 'Save and add to list' : 'Save'}</button>
     </>}>
       <label>Name<input ref={nameBox} autoFocus value={nameValue} onChange={(e) => { setNameText(e.target.value); setJustAdded('') }} /></label>
       {!id && <p role="status" aria-label="Last added" className="saved added-note">{justAdded ? `Added ${justAdded}. Type the next name.` : ''}</p>}

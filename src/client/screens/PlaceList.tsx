@@ -72,7 +72,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
       <div className="progress" aria-hidden><i style={{ width: progress.total ? `${(progress.done / progress.total) * 100}%` : 0 }} /></div>
       <div className="actions">
         <button className="btn" onClick={() => go(`need/${placeId}`)}>I need something</button>
-        <button className="btn primary" onClick={() => go(`place/${placeId}/finish`)}>Finish shopping</button>
+        <button className={'btn' + (progress.done > 0 ? ' primary' : '')} onClick={() => go(`place/${placeId}/finish`)}>Finish shopping</button>
       </div>
       {error && <div className="notice" role="alert">{error}</div>}
       {progress.total === 0 && <p className="empty">Nothing on this list yet. Tap "I need something".</p>}

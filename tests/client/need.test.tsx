@@ -150,21 +150,6 @@ describe('duplicates', () => {
   })
 })
 
-describe('creating a new item from the same screen', () => {
-  it('creates the item, its place link and the entry together, and stays here with the quantity box ready', async () => {
-    const { ntuc } = await setup()
-    view(ntuc)
-    search('Tofu')
-    fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
-    const qty = await screen.findByLabelText('Quantity for Tofu')
-    expect(document.activeElement).toBe(qty)
-    const item = (await db.items.toArray()).find((i) => i.name === 'Tofu')!
-    expect((await open())[0]).toMatchObject({ item_id: item.id, place_id: ntuc })
-    expect((await db.sources.toArray()).some((s) => s.item_id === item.id && s.place_id === ntuc)).toBe(true)
-    expect(location.hash).not.toBe(`#/place/${ntuc}`)
-  })
-})
-
 describe('choosing the list on the same screen', () => {
   it('shows every place as a choice, with the one you came from selected', async () => {
     const { ntuc } = await setup()
@@ -267,29 +252,27 @@ describe('choosing the shop within a place', () => {
     expect((await open())[0]).toMatchObject({ item_id: cauli, shop_id: avighna })
   })
 
-  it('a newly created item goes under the chosen shop', async () => {
+  it('carries the chosen shop too', async () => {
     const { sg, ntuc } = await singapore()
     view(sg)
     search('Tofu')
     fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'NTUC' }))
     fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
-    await screen.findByLabelText('Quantity for Tofu')
-    expect((await open())[0]).toMatchObject({ place_id: sg, shop_id: ntuc })
+    expect(new URLSearchParams(location.hash.split('?')[1]).get('shop')).toBe(ntuc)
   })
 })
 
-describe('double taps on Create', () => {
-  it('make one item and one entry, and the Create card goes away once it is made', async () => {
+describe('Create opens the same new-item form as Inventory', () => {
+  it('goes to Inventory with the name, the list and the way back in the address', async () => {
     const { ntuc } = await setup()
     view(ntuc)
     search('Tofu')
-    const create = await screen.findByRole('button', { name: /Create "Tofu"/ })
-    fireEvent.click(create); fireEvent.click(create)
-    await screen.findByLabelText('Quantity for Tofu')
-    await new Promise((r) => setTimeout(r, 100))
-    expect((await db.items.toArray()).filter((i) => i.name === 'Tofu')).toHaveLength(1)
-    expect(await open()).toHaveLength(1)
-    expect(screen.queryByRole('button', { name: /Create "Tofu"/ })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
+    const q = new URLSearchParams(location.hash.split('?')[1])
+    expect(location.hash.startsWith('#/inventory?')).toBe(true)
+    expect(q.get('new')).toBe('Tofu')
+    expect(q.get('place')).toBe(ntuc)
+    expect(q.get('back')).toBe(`need/${ntuc}`)
+    expect(await db.items.where('household_id').equals('h1').filter((i) => i.name === 'Tofu').count()).toBe(0)
   })
 })
-

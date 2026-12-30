@@ -84,6 +84,15 @@ export async function editEntry(c: DataCtx, id: string, patch: { quantity?: stri
 
 export const removeEntry = (c: DataCtx, id: string) => send(c, [upsert('entries', id, { status: 'removed' })])
 
+/** Undo of removeEntry: the same entry, with its quantity and note, unless the item has been put on that list again since. */
+export async function restoreEntry(c: DataCtx, id: string): Promise<void> {
+  const e = await c.db.entries.get(id)
+  if (!live(e, c) || e.status !== 'removed') return
+  const again = (await c.db.entries.where('household_id').equals(c.householdId).toArray())
+    .some((x) => x.deleted_at === null && x.status === 'to_buy' && x.item_id === e.item_id && x.place_id === e.place_id)
+  if (!again) await send(c, [upsert('entries', id, { status: 'to_buy' })])
+}
+
 const validTicks = async (c: DataCtx, entryId: string) =>
   (await c.db.ticks.where('household_id').equals(c.householdId).toArray())
     .filter((t) => t.deleted_at === null && t.entry_id === entryId && t.unticked_at === null)

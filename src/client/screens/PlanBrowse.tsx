@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CommitInput } from '../components/CommitInput'
-import { addEntry, editEntry, moveToList, removeEntry } from '../data/entries'
+import { useUndo } from '../components/Undo'
+import { addEntry, editEntry, moveToList, removeEntry, restoreEntry } from '../data/entries'
 import { useDataCtx, usePlaces } from '../data/hooks'
 import { setAtHome } from '../data/items'
 import { ValidationError } from '../data/ops'
@@ -18,7 +19,9 @@ export function PlanBrowse({ placeId }: { placeId: string }) {
   const groups = usePlanList(placeId)
   const [justAdded, setJustAdded] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const undo = useUndo()
   const run = async (fn: () => Promise<unknown>) => {
+    undo.clear() // any new action replaces the Undo strip
     try { await fn(); setError(null) } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
   if (!place) return null
@@ -26,7 +29,7 @@ export function PlanBrowse({ placeId }: { placeId: string }) {
 
   const toggle = (it: PlanItem, shopId: string | null) => {
     const here = it.onThisList
-    if (here?.status === 'to_buy') return run(() => removeEntry(c, here.id))
+    if (here?.status === 'to_buy') return run(async () => { await removeEntry(c, here.id); undo.offer(`Removed ${it.item.name as string}`, () => restoreEntry(c, here.id)) })
     // Nothing waiting (or only one already in the basket): a new entry is allowed.
     setJustAdded(it.sourceId)
     return run(() => addEntry(c, { itemId: it.item.id, placeId, shopId, quantity: '' }))
@@ -76,6 +79,7 @@ export function PlanBrowse({ placeId }: { placeId: string }) {
         </section>
       ))}
       {groups && groups.length === 0 && <p className="empty">No items are linked to this place yet. Search above to add one, or create it.</p>}
+      {undo.strip}
     </>
   )
 }

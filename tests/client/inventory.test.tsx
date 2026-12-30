@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { addCategory, addPlace, deleteCategory, hidePlace, addShop } from '../../src/client/data/places'
 import { addItem, editItem, hideItem, linkSource, unlinkSource } from '../../src/client/data/items'
@@ -652,6 +652,34 @@ describe('the category carries over to the next new item', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
     sheet = await screen.findByRole('dialog', { name: /new item/i })
     await waitFor(() => expect((within(sheet).getByLabelText('Category') as HTMLSelectElement).value).toBe(dairy))
+  })
+})
+
+describe('opened from "I need something" to create an item', () => {
+  afterEach(() => { location.hash = '' })
+  it('opens the new-item form with the name typed and the list\'s place ticked, and adds it to that list on Save, then goes back', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    const ntuc = await addShop(ctx(), sg, 'NTUC', '')
+    location.hash = `#/inventory?new=Tofu&place=${sg}&shop=${ntuc}&back=need/${sg}`
+    view(<Inventory />)
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    expect((within(sheet).getByLabelText('Name') as HTMLInputElement).value).toBe('Tofu')
+    await waitFor(() => expect((within(sheet).getByLabelText('Shop: NTUC') as HTMLInputElement).checked).toBe(true))
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save and add to list' }))
+    await waitFor(async () => expect((await db.entries.toArray()).filter((e) => e.status === 'to_buy')).toHaveLength(1))
+    const item = (await db.items.toArray())[0]
+    expect((await db.entries.toArray())[0]).toMatchObject({ item_id: item.id, place_id: sg, shop_id: ntuc })
+    await waitFor(() => expect(location.hash).toBe(`#/need/${sg}`))
+  })
+
+  it('Close goes back without adding anything', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    location.hash = `#/inventory?new=Tofu&place=${sg}&shop=&back=need/${sg}`
+    view(<Inventory />)
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(location.hash).toBe(`#/need/${sg}`))
+    expect(await db.items.count()).toBe(0)
   })
 })
 

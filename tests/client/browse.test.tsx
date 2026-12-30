@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { addEntry, finishShopping, tick } from '../../src/client/data/entries'
@@ -201,5 +201,44 @@ describe('an item shown under two shops', () => {
     const boxes = await screen.findAllByLabelText('Quantity for Milk')
     await waitFor(() => expect(document.activeElement).toBe(boxes[0]))
   })
+})
+
+describe('Undo after taking an item off', () => {
+  it('shows a Removed strip with Undo that puts it back with its quantity', async () => {
+    const place = await addPlace(ctx(), 'NTUC')
+    const item = await addItem(ctx(), { name: 'Paneer', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '1 block' })
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /^Paneer/ }))
+    const strip = await screen.findByRole('status', { name: 'Removed' })
+    expect(strip.textContent).toMatch(/Removed Paneer/)
+    await waitFor(async () => expect((await db.entries.toArray())[0].status).toBe('removed'))
+    fireEvent.click(within(strip).getByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect((await db.entries.toArray())[0]).toMatchObject({ status: 'to_buy', quantity: '1 block' }))
+    expect(screen.queryByRole('status', { name: 'Removed' })).toBeNull()
+  })
+
+  it('goes away when the person does something else', async () => {
+    const place = await addPlace(ctx(), 'NTUC')
+    for (const n of ['Paneer', 'Rice']) {
+      const item = await addItem(ctx(), { name: n, categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
+      if (n === 'Paneer') await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '' })
+    }
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /^Paneer/ }))
+    await screen.findByRole('status', { name: 'Removed' })
+    fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Removed' })).toBeNull())
+  })
+
+  it('goes away by itself after a few seconds', async () => {
+    const place = await addPlace(ctx(), 'NTUC')
+    const item = await addItem(ctx(), { name: 'Paneer', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
+    await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '' })
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: /^Paneer/ }))
+    await screen.findByRole('status', { name: 'Removed' })
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Removed' })).toBeNull(), { timeout: 7000 })
+  }, 10000)
 })
 
