@@ -73,10 +73,18 @@ async function tryApply(db: D1Database, { householdId, userId, ops, now }: Args)
         return !t || t.household_id !== householdId || t.deleted_at !== null
       })
       if (badRef) { rejected.push(reject(op.id, 'bad_reference')); continue }
+      if (op.table === 'entries' && ('shop_id' in op.fields || 'place_id' in op.fields)) {
+        const shopId = (op.fields.shop_id ?? existing?.shop_id) as unknown
+        const placeId = (op.fields.place_id ?? existing?.place_id) as unknown
+        if (typeof shopId === 'string' && shopId !== '') {
+          const shop = rows.get(key('shops', shopId)) ?? await db.prepare('SELECT * FROM shops WHERE id = ?').bind(shopId).first<Record<string, unknown>>().then((r) => (r ? rowFromDb('shops', r) : null))
+          if (shop && shop.place_id !== placeId) { rejected.push(reject(op.id, 'bad_reference')); continue }
+        }
+      }
     }
 
     const base = existing ?? (op.kind === 'delete' && op.table === 'sources' ? sourceTombstone(op, ctx) : undefined)
-    const next = applyOp(base, op, ctx)
+    const next = applyOp(base, existing ? op : clampTickTime(op, now), ctx)
     if (!existing || JSON.stringify(next) !== JSON.stringify(existing)) { rows.set(k, next); dirty.add(k) }
     applied.push(op.id)
     newlyApplied.push(op.id)
@@ -119,6 +127,13 @@ async function appliedAlready(db: D1Database, householdId: string, ids: string[]
 }
 
 /** Loads every row the operations touch or point at, by id, whichever household owns it. */
+/** A tick's time comes from the phone, whose clock may be wrong. Kept between a day ago and now, so 7-day auto-clear is counted from about when the server heard of it. */
+function clampTickTime(op: Op, now: number): Op {
+  const t = op.fields.ticked_at
+  if (op.table !== 'ticks' || typeof t !== 'number') return op
+  return { ...op, fields: { ...op.fields, ticked_at: Math.min(now, Math.max(now - 24 * 60 * 60 * 1000, t)) } }
+}
+
 async function loadRows(db: D1Database, ops: Op[]): Promise<Map<string, Row | null>> {
   const wanted = new Map<SyncedTable, Set<string>>()
   const want = (t: SyncedTable, id: string) => { if (!wanted.has(t)) wanted.set(t, new Set()); wanted.get(t)!.add(id) }

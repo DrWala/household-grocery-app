@@ -376,3 +376,16 @@ describe('moving onto a list that already has the item', () => {
   })
 })
 
+describe('hiding an item that has things on lists', () => {
+  it('takes waiting entries off, but keeps what was already bought (in the basket) as cleared so Recently bought still shows it', async () => {
+    const { place, other, milk } = await setup()
+    const waiting = await addEntry(ctx(), { itemId: milk, placeId: other, shopId: null, quantity: '1' })
+    const bought = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '2' })
+    await tick(ctx(), bought)
+    await hideItemAndRemoveEntries(ctx(), milk)
+    expect((await db.entries.get(waiting))!.status).toBe('removed')
+    expect(await db.entries.get(bought)).toMatchObject({ status: 'cleared', clear_reason: 'finished', cleared_by: 'u1' })
+    expect((await db.entries.get(bought))!.cleared_at).toBeGreaterThan(0)
+  })
+})
+

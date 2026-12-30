@@ -203,5 +203,9 @@ export const moveToList = (c: DataCtx, entryId: string, placeId: string, shopId:
 export async function hideItemAndRemoveEntries(c: DataCtx, itemId: string): Promise<void> {
   const open = (await c.db.entries.where('household_id').equals(c.householdId).toArray())
     .filter((e) => e.deleted_at === null && e.item_id === itemId && (e.status === 'to_buy' || e.status === 'in_basket'))
-  await send(c, [...open.map((e) => upsert('entries', e.id, { status: 'removed' })), upsert('items', itemId, { hidden_at: now() })])
+  // Waiting entries come off the list. Something already in the basket was bought, so it is cleared as bought and stays in Recently bought.
+  const at = now()
+  await send(c, [...open.map((e) => e.status === 'in_basket'
+    ? upsert('entries', e.id, { status: 'cleared', cleared_at: at, cleared_by: c.userId, clear_reason: 'finished' })
+    : upsert('entries', e.id, { status: 'removed' })), upsert('items', itemId, { hidden_at: at })])
 }

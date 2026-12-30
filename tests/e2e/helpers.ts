@@ -96,3 +96,18 @@ export async function createOnList(page: Page, placeName: string, itemName: stri
 export const entry = (page: Page, itemName: string) => page.locator('.entry', { hasText: itemName })
 export const tickItem = (page: Page, itemName: string) => entry(page, itemName).locator('.tick').click()
 export const shownOrder = async (page: Page) => (await page.locator('.entry .name').allTextContents()).map((t) => t.replace(/ ·.*$/, ''))
+
+/** Waits until every change made on this phone has reached the server (nothing left in the outbox). */
+export async function waitUntilSent(page: Page, dbName: string) {
+  await page.getByRole('button', { name: /refresh/i }).click()
+  await expect.poll(() => page.evaluate((name) => new Promise<number>((resolve, reject) => {
+    const open = indexedDB.open(name)
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const db = open.result
+      const req = db.transaction('outbox').objectStore('outbox').count()
+      req.onsuccess = () => { db.close(); resolve(req.result) }
+      req.onerror = () => reject(req.error)
+    }
+  }), dbName), { timeout: 15_000 }).toBe(0)
+}
