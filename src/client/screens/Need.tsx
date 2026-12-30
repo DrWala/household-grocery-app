@@ -21,7 +21,9 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const sources = useSources()
   const open = useOpenEntries()
   const [picked, setPicked] = useState<string | null>(null)
-  const placeId = picked ?? given ?? defaultPlace(c.householdId, places)
+  // A place in the address that is hidden or gone counts as no place (once the places have loaded).
+  const validGiven = given && (places.length === 0 || places.some((p) => p.id === given)) ? given : undefined
+  const placeId = picked ?? validGiven ?? defaultPlace(c.householdId, places)
   useEffect(() => { if (placeId && places.some((p) => p.id === placeId)) rememberPlace(c.householdId, placeId) }, [c.householdId, placeId, places])
   const fromHome = !given
   const [q, setQ] = useState('')
@@ -61,10 +63,14 @@ export function Need({ placeId: given }: { placeId?: string }) {
   )
   if (!placeId) return <>{header}{places.length === 0 ? <p className="empty">Add a place in Settings first.</p> : <p className="empty">Choose a list above to see its items.</p>}</>
 
-  const pool = scope === 'place' ? items.filter((i) => sources.some((s) => s.item_id === i.id && s.place_id === placeId && (!shop || ((s.shop_id as string) || '') === shop))) : items
+  const pool = scope === 'place' ? items.filter((i) => sources.some((s) => s.item_id === i.id && s.place_id === placeId)) : items
   const sorted = [...pool].sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'en'))
-  const matches = q.trim() ? fuzzyFilter(sorted, nameOf, q) : sorted
-  const shopFor = (itemId: string) => shop || (sources.filter((s) => s.item_id === itemId && s.place_id === placeId).sort(byPosition)[0]?.shop_id as string) || null
+  const found = q.trim() ? fuzzyFilter(sorted, nameOf, q) : sorted
+  // With a shop picked, that shop's items (and Any-shop ones) come first; nothing else is hidden.
+  const atShop = (id: unknown) => sources.some((s) => s.item_id === id && s.place_id === placeId && (!s.shop_id || s.shop_id === shop))
+  const matches = shop ? [...found.filter((i) => atShop(i.id)), ...found.filter((i) => !atShop(i.id))] : found
+  const shownShop = (id: unknown) => !id || shops.some((s) => s.id === id) // not a hidden or deleted shop
+  const shopFor = (itemId: string) => shop || (sources.filter((s) => s.item_id === itemId && s.place_id === placeId && shownShop(s.shop_id)).sort(byPosition)[0]?.shop_id as string) || null
   const placeName = (id: unknown) => nameOf(places.find((p) => p.id === id))
 
   const toggle = (itemId: string, here: { id: string } | undefined) => {
@@ -117,6 +123,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
           <span className="grow"><b>Create "{q.trim()}"</b><span className="muted block">Not in the inventory yet. Opens the new-item form, then adds it to this list.</span></span>
         </button>
       )}
+      {searching && q.trim() && matches.length === 0 && <p className="empty">Nothing matches{scope === 'place' ? '. Tick All items to search every item.' : '.'}</p>}
       {items.length === 0 && scope === 'all' && !q.trim() && <p className="empty">No items yet. Type a name above to create one.</p>}
       {undo.strip}
       <div className="bar"><button className="btn primary" onClick={() => go(listPath)}>Done</button></div>

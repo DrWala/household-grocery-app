@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { CommitInput } from '../components/CommitInput'
 import { useUndo } from '../components/Undo'
 import { addEntry, editEntry, moveToList, removeEntry, restoreEntry } from '../data/entries'
-import { useDataCtx, usePlaces } from '../data/hooks'
+import { useDataCtx, usePlaces, useShops } from '../data/hooks'
 import { setAtHome } from '../data/items'
 import { ValidationError } from '../data/ops'
-import { usePlanList, type PlanItem } from '../data/placeList'
+import { mergeAnyShop, usePlanList, type PlanItem } from '../data/placeList'
 import { ago, dateStr } from '../format'
 import { Heading } from '../ui'
 
@@ -16,7 +16,11 @@ import { Heading } from '../ui'
 export function PlanBrowse({ placeId, shopId = '', focusItem }: { placeId: string; shopId?: string; focusItem?: string | null }) {
   const c = useDataCtx()
   const place = usePlaces().find((p) => p.id === placeId)
-  const groups = usePlanList(placeId)
+  const allGroups = usePlanList(placeId)
+  const shops = useShops(placeId)
+  const picked = shops.find((s) => s.id === shopId)
+  // One shop picked: its items and the Any-shop ones together, in one group.
+  const groups = allGroups && shopId && picked ? mergeAnyShop(allGroups, shopId, 'items', { name: picked.name as string, note: (picked.note as string) ?? '' }) : allGroups
   const [justAdded, setJustAdded] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const undo = useUndo()
@@ -38,7 +42,7 @@ export function PlanBrowse({ placeId, shopId = '', focusItem }: { placeId: strin
   return (
     <>
       {error && <div className="notice" role="alert">{error}</div>}
-      {groups?.filter((g) => !shopId || g.shopId === shopId).map((g) => (
+      {groups?.map((g) => (
         <section key={g.shopId ?? 'none'}>
           {g.showShopName && <Heading note={g.shopNote}>{g.shopName}</Heading>}
           {g.categories.map((cat) => (
@@ -78,7 +82,9 @@ export function PlanBrowse({ placeId, shopId = '', focusItem }: { placeId: strin
           ))}
         </section>
       ))}
-      {groups && groups.length === 0 && <p className="empty">No items are linked to this place yet. Search above to add one, or create it.</p>}
+      {groups && groups.length === 0 && (shopId
+        ? <p className="empty">Nothing is linked to {picked?.name as string} yet. Search above to add something, or choose Any shop.</p>
+        : <p className="empty">No items are linked to this place yet. Search above to add one, or create it.</p>)}
       {undo.strip}
     </>
   )

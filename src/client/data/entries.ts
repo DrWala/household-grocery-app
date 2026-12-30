@@ -192,7 +192,9 @@ export async function finishShopping(c: DataCtx, plan: FinishPlan): Promise<{ cl
 export async function putBack(c: DataCtx, entryId: string): Promise<string> {
   const entry = await c.db.entries.get(entryId)
   if (!live(entry, c)) throw new ValidationError('That entry is not there any more.')
-  return addEntry(c, { itemId: entry.item_id as string, placeId: entry.place_id as string, shopId: (entry.shop_id as string) || null, quantity: entry.quantity as string, note: entry.note as string })
+  const shop = entry.shop_id ? await c.db.shops.get(entry.shop_id as string) : undefined
+  const shopStillThere = !!shop && live(shop, c) && !shop.hidden_at // a shop hidden since then: file it under Any shop rather than fail
+  return addEntry(c, { itemId: entry.item_id as string, placeId: entry.place_id as string, shopId: shopStillThere ? (entry.shop_id as string) : null, quantity: entry.quantity as string, note: entry.note as string })
 }
 
 /** Moves an open entry to another place or shop, linking the item there if needed. */

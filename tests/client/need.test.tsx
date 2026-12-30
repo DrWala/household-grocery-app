@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { addEntry, tick } from '../../src/client/data/entries'
 import { addItem } from '../../src/client/data/items'
-import { addPlace, addShop } from '../../src/client/data/places'
+import { addPlace, addShop, hideShop } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 import { Need } from '../../src/client/screens/Need'
 
@@ -242,6 +242,32 @@ describe('choosing the shop within a place', () => {
     expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
   })
 
+  it('while browsing, a picked shop also shows the Any-shop items, in the same group', async () => {
+    const { sg } = await singapore()
+    await addItem(ctx(), { name: 'Sugar', categoryId: null, note: '', sources: [{ placeId: sg, shopId: null }] })
+    view(sg)
+    choose(await shopGroup(), 'NTUC')
+    expect(await screen.findByRole('button', { name: /^Sugar/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Cauliflower/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Any shop' })).toBeNull()
+  })
+
+  it('never offers a hidden shop: no heading, and adding its item files it under Any shop without an error', async () => {
+    const { sg } = await singapore()
+    const watsons = await addShop(ctx(), sg, 'Watsons', '')
+    const shampoo = await addItem(ctx(), { name: 'Shampoo', categoryId: null, note: '', sources: [{ placeId: sg, shopId: watsons }] })
+    await hideShop(ctx(), watsons)
+    view(sg)
+    await screen.findByRole('button', { name: /^Rice/ })
+    expect(screen.queryByRole('heading', { name: 'Watsons' })).toBeNull()
+    search('shampoo')
+    fireEvent.click(await screen.findByRole('button', { name: /^Shampoo/ }))
+    await screen.findByLabelText('Quantity for Shampoo')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect((await open())[0]).toMatchObject({ item_id: shampoo, shop_id: '' })
+  })
+
   it('files a new entry under the chosen shop, even for an item whose usual shop is different', async () => {
     const { sg, avighna, rice } = await singapore()
     view(sg)
@@ -252,15 +278,23 @@ describe('choosing the shop within a place', () => {
     expect((await open())[0]).toMatchObject({ item_id: rice, place_id: sg, shop_id: avighna })
   })
 
-  it('with a shop chosen, lists that shop\'s items first; with Any shop, all of the place\'s items', async () => {
+  it('with a shop chosen, search lists that shop\'s items first but still finds the others', async () => {
     const { sg } = await singapore()
     view(sg)
     search('i')
     expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
+    const order = () => screen.getAllByRole('button', { name: /^(Cauliflower|Rice)/ }).map((b) => b.textContent!.match(/^(Cauliflower|Rice)/)![0])
+    expect(order()).toEqual(['Cauliflower', 'Rice']) // A to Z with Any shop
     choose(await shopGroup(), 'NTUC')
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Cauliflower/ })).toBeNull())
-    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
+    await waitFor(() => expect(order()).toEqual(['Rice', 'Cauliflower'])) // NTUC's first, nothing hidden
+  })
+
+  it('says so, and how to widen the search, when nothing matches', async () => {
+    const { sg } = await singapore()
+    view(sg)
+    search('zzzz')
+    expect(await screen.findByText(/Nothing matches/i)).toBeTruthy()
+    expect(screen.getByText(/Tick All items to search every item/)).toBeTruthy()
   })
 
   it('with Any shop an entry goes under the item\'s usual shop', async () => {
@@ -375,6 +409,18 @@ describe('the top of the screen leaves room for the list', () => {
     await setup()
     view()
     expect(await screen.findByText('Which list is it for?')).toBeTruthy()
+  })
+})
+
+describe('a place that is hidden or gone in the address', () => {
+  it('is treated like no place: the picker is not left pointing at it, and nothing is added to it', async () => {
+    const { ntuc } = await setup()
+    location.hash = '#/need/ghost-place'
+    view('ghost-place')
+    const box = await listBox()
+    expect(shown(box)).toBe('Choose a list…')
+    expect(await screen.findByText(/Choose a list above/i)).toBeTruthy()
+    expect(ntuc).toBeTruthy()
   })
 })
 

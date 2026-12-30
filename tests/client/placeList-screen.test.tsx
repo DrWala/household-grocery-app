@@ -326,6 +326,21 @@ describe('a list opened for one shop', () => {
     expect(await screen.findByRole('button', { name: /^Milk/ })).toBeTruthy()
     expect(location.hash).toBe(`#/place/${place}`)
   })
+  it('in a single-shop view, Any-shop entries sit with that shop, with no separate heading and no drag handles; All shops brings the headings and handles back', async () => {
+    const { place, ntuc } = await two()
+    await addEntry(ctx(), { itemId: await addItem(ctx(), { name: 'Sugar', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] }), placeId: place, shopId: null, quantity: '' })
+    location.hash = `#/place/${place}?shop=${ntuc}`
+    view(place)
+    expect(await screen.findByRole('button', { name: /^Sugar/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Milk/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Eggs/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Any shop' })).toBeNull()
+    expect(screen.getByText('0 of 3 done')).toBeTruthy()
+    expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ })).toHaveLength(0)
+    choose(await shopBox(), 'All shops')
+    expect(await screen.findByRole('heading', { name: 'Any shop' })).toBeTruthy()
+    expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ }).length).toBeGreaterThan(0)
+  })
   it('has no Shop picker for a place without shops', async () => {
     const { place } = await listOf(['Milk'])
     view(place)

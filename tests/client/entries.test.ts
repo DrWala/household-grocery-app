@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addEntry, editEntry, findOpenEntry, finishShopping, hideItemAndRemoveEntries, moveToList, putBack, removeEntry, setBoughtNote, tick, untick } from '../../src/client/data/entries'
 import { addItem, hideItem } from '../../src/client/data/items'
-import { addPlace, addShop, hidePlace } from '../../src/client/data/places'
+import { addPlace, addShop, hidePlace, hideShop } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 import { peekBatch } from '../../src/client/db/outbox'
 import { sourceId, validateOp } from '../../src/shared/sync/schema'
@@ -373,6 +373,18 @@ describe('moving onto a list that already has the item', () => {
     await addEntry(ctx(), { itemId: milk, placeId: other, shopId: null, quantity: '1' })
     await expect(moveToList(ctx(), a, other, null)).rejects.toThrow(/already on/i)
     expect(await db.entries.get(a)).toMatchObject({ place_id: place, status: 'to_buy' })
+  })
+})
+
+describe('Put back on list when its shop has been hidden since', () => {
+  it('files it under Any shop instead of failing', async () => {
+    const place = await addPlace(ctx(), 'Singapore'); const watsons = await addShop(ctx(), place, 'Watsons', '')
+    const item = await addItem(ctx(), { name: 'Shampoo', categoryId: null, note: '', sources: [{ placeId: place, shopId: watsons }] })
+    const e = await addEntry(ctx(), { itemId: item, placeId: place, shopId: watsons, quantity: '1' })
+    await tick(ctx(), e); await finishShopping(ctx(), { clear: [e], remove: [], move: [] })
+    await hideShop(ctx(), watsons)
+    const again = await putBack(ctx(), e)
+    expect(await db.entries.get(again)).toMatchObject({ status: 'to_buy', shop_id: '', quantity: '1' })
   })
 })
 

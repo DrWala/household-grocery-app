@@ -2,9 +2,9 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addEntry, finishShopping, removeEntry, tick } from '../../src/client/data/entries'
 import { addItem, hideItem } from '../../src/client/data/items'
-import { loadPlanList, loadPlaceList } from '../../src/client/data/placeList'
+import { loadPlanList, loadPlaceList, mergeAnyShop } from '../../src/client/data/placeList'
 import { loadMembers, memberName, refreshMembers } from '../../src/client/data/members'
-import { addCategory, addPlace, addShop } from '../../src/client/data/places'
+import { addCategory, addPlace, addShop, hideShop } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 
 let db: GroceryDb
@@ -162,6 +162,44 @@ describe('an item with both a particular shop and "any shop" at one place', () =
     await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
     const groups = await loadPlanList(db, 'h1', place, names)
     expect(groups.flatMap((g) => g.categories.flatMap((c) => c.items))).toHaveLength(1)
+  })
+})
+
+describe('a single-shop view (merging "Any shop" in)', () => {
+  async function two() {
+    const place = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), place, 'NTUC', 'blue card'); const avighna = await addShop(ctx(), place, 'Avighna', '')
+    const add = async (name: string, shop: string | null) => addEntry(ctx(), { itemId: await addItem(ctx(), { name, categoryId: null, note: '', sources: [{ placeId: place, shopId: shop }] }), placeId: place, shopId: shop, quantity: '' })
+    await add('Milk', ntuc); await add('Eggs', avighna); await add('Sugar', null)
+    return { place, ntuc, avighna }
+  }
+  it('puts the shop\'s entries and the Any-shop ones in one group named for the shop, with its note', async () => {
+    const { place, ntuc } = await two()
+    const merged = mergeAnyShop((await loadPlaceList(db, 'h1', place, names)).toBuy, ntuc, 'entries', { name: 'NTUC', note: 'blue card' })
+    expect(merged).toHaveLength(1)
+    expect(merged[0]).toMatchObject({ shopId: ntuc, shopName: 'NTUC', shopNote: 'blue card' })
+    expect(merged[0].categories.flatMap((c) => c.entries.map((e) => e.item.name))).toEqual(['Milk', 'Sugar'])
+  })
+  it('makes the group even when the shop itself has nothing, and shows nothing when neither has anything', async () => {
+    const { place, avighna, ntuc } = await two()
+    const groups = (await loadPlaceList(db, 'h1', place, names)).toBuy
+    expect(mergeAnyShop(groups.filter((g) => g.shopId !== ntuc), ntuc, 'entries', { name: 'NTUC', note: '' })[0].categories.flatMap((c) => c.entries.map((e) => e.item.name))).toEqual(['Sugar'])
+    expect(mergeAnyShop([], avighna, 'entries', { name: 'Avighna', note: '' })).toEqual([])
+  })
+  it('works the same on the plan list, which calls its entries items', async () => {
+    const { place, ntuc } = await two()
+    const merged = mergeAnyShop(await loadPlanList(db, 'h1', place, names), ntuc, 'items', { name: 'NTUC', note: '' })
+    expect(merged.flatMap((g) => g.categories.flatMap((c) => c.items.map((i) => i.item.name)))).toEqual(['Milk', 'Sugar'])
+  })
+})
+
+describe('a hidden shop on the plan list', () => {
+  it('is not offered: no heading, and an item linked only to it is not listed under it', async () => {
+    const place = await addPlace(ctx(), 'Singapore'); const watsons = await addShop(ctx(), place, 'Watsons', ''); const ntuc = await addShop(ctx(), place, 'NTUC', '')
+    await addItem(ctx(), { name: 'Shampoo', categoryId: null, note: '', sources: [{ placeId: place, shopId: watsons }] })
+    await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: place, shopId: ntuc }] })
+    await hideShop(ctx(), watsons)
+    const groups = await loadPlanList(db, 'h1', place, names)
+    expect(groups.map((g) => g.shopName)).toEqual(['NTUC', 'Any shop']) // Shampoo is reachable under Any shop, not under a shop that is hidden
   })
 })
 

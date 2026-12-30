@@ -7,7 +7,7 @@ import { editEntry, moveToList, removeEntry, restoreEntry, setBoughtNote, tick, 
 import { useDataCtx, usePlaces, useShops } from '../data/hooks'
 import { ValidationError } from '../data/ops'
 import { moveCategory, moveEntry, moveShop, type MoveTo } from '../data/order'
-import { usePlaceList, type CategoryGroup, type EntryView, type ShopGroup } from '../data/placeList'
+import { mergeAnyShop, usePlaceList, type CategoryGroup, type EntryView, type ShopGroup } from '../data/placeList'
 import { ago } from '../format'
 import { usePolling } from '../sync/usePolling'
 import { Heading, Sheet, Top } from '../ui'
@@ -36,8 +36,9 @@ export function PlaceList({ placeId }: { placeId: string }) {
   if (!place) return <Top title="List not found" backLabel="Lists" onBack={() => go('')} />
 
   const only = shopOnly && shops.some((s) => s.id === shopOnly) ? shopOnly : null
-  const toBuy = only ? list.toBuy.filter((g) => g.shopId === only) : list.toBuy
-  const basket = only ? list.basket.filter((e) => e.entry.shop_id === only) : list.basket
+  const onlyShop = shops.find((s) => s.id === only)
+  const toBuy = only ? mergeAnyShop(list.toBuy, only, 'entries', { name: onlyShop?.name as string, note: (onlyShop?.note as string) ?? '' }) : list.toBuy
+  const basket = only ? list.basket.filter((e) => !e.entry.shop_id || e.entry.shop_id === only) : list.basket // Any shop counts as this shop too
   const progress = only ? { done: basket.length, total: basket.length + toBuy.reduce((n, g) => n + g.categories.reduce((m, cat) => m + cat.entries.length, 0), 0) } : list.progress
   const pickShop = (shopId: string | null) => { setShopOnly(shopId); history.replaceState(null, '', `#/place/${placeId}${shopId ? `?shop=${shopId}` : ''}`) } // the address follows, so Back and the next screens keep the choice
   const shopIds = toBuy.map((g) => g.shopId).filter((x): x is string => !!x)
@@ -94,8 +95,21 @@ export function PlaceList({ placeId }: { placeId: string }) {
         </div>
       )}
       {error && <div className="notice" role="alert">{error}</div>}
-      {progress.total === 0 && <p className="empty">Nothing on this list yet. Tap "I need something".</p>}
-      {(() => {
+      {progress.total === 0 && (only
+        ? <p className="empty">Nothing for {onlyShop?.name as string}. Pick All shops to see the rest of the list.</p>
+        : <p className="empty">Nothing on this list yet. Tap "I need something".</p>)}
+      {only && toBuy.map((g) => (
+        <section key={g.shopId ?? 'none'}>
+          <div className="head-row"><Heading note={g.shopNote}>{g.shopName}</Heading></div>
+          {g.categories.map((cat) => (
+            <div key={cat.categoryId ?? 'none'}>
+              {cat.showName && <h4 className="cat-h">{cat.name}</h4>}
+              {cat.entries.map((e) => row(e, null))}
+            </div>
+          ))}
+        </section>
+      ))}
+      {!only && (() => {
         const moveBlock = (ids: string[], id: string, overId: string, move: (id: string, idx: number) => Promise<unknown>) => {
           const idx = ids.indexOf(overId)
           if (idx >= 0) void run(() => move(id, idx))
