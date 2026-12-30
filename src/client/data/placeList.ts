@@ -15,6 +15,8 @@ export type EntryView = {
   itemHidden: boolean
   tickedBy?: string
   tickedById?: string
+  /** Everyone whose tick on this entry is still valid (more than one when two people ticked it). */
+  tickers?: Array<{ id: string; name: string }>
   tickedAt?: number
 }
 export type CategoryGroup<T> = { categoryId: string | null; name: string; showName: boolean; entries: T[] }
@@ -106,7 +108,7 @@ export async function loadPlaceList(db: GroceryDb, householdId: string, placeId:
   const view = (e: Row): EntryView => {
     const item = x.items.get(e.item_id as string)!
     const t = x.ticks.get(e.id)?.at(-1)
-    return { entry: e, item, quantity: str(e.quantity), note: str(e.note), itemNote: str(item.note), itemHidden: item.hidden_at !== null, ...(t ? { tickedBy: memberName(names, t.user_id as string), tickedById: t.user_id as string, tickedAt: Number(t.ticked_at) } : {}) }
+    return { entry: e, item, quantity: str(e.quantity), note: str(e.note), itemNote: str(item.note), itemHidden: item.hidden_at !== null, ...(t ? { tickers: (x.ticks.get(e.id) ?? []).map((k) => ({ id: k.user_id as string, name: memberName(names, k.user_id as string) })), tickedBy: memberName(names, t.user_id as string), tickedById: t.user_id as string, tickedAt: Number(t.ticked_at) } : {}) }
   }
   const open = mine.filter((e) => e.status === 'to_buy')
   const toBuy = groupBy(

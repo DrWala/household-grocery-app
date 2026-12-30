@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSession } from '../auth/session'
 import { CommitInput } from '../components/CommitInput'
 import { InlineRename } from '../components/InlineRename'
@@ -10,10 +10,12 @@ import { Top } from '../ui'
 
 /** A small "Are you sure?" strip shown in place of the action until the person answers. */
 function Confirm({ question, yes, no = 'No, keep it', onYes, onNo }: { question: ReactNode; yes: string; no?: string; onYes: () => void; onNo: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.scrollIntoView?.({ block: 'nearest' }) }, []) // never open hidden behind the tab bar
   return (
-    <div className="confirm" role="group" aria-label="Confirm">
+    <div className="confirm" role="group" aria-label="Confirm" ref={box}>
       <span>{question}</span>
-      <div className="row">
+      <div className="confirm-actions">
         <button className="btn small primary" onClick={onYes}>{yes}</button>
         <button className="btn small" onClick={onNo}>{no}</button>
       </div>
@@ -58,14 +60,17 @@ function ShopBlock({ shop }: { shop: Row }) {
     <div className="shop-block">
       <div className="row">
         <InlineRename label={`shop ${name}`} value={name} onSave={(text) => editShop(ctx, shop.id, { name: text })} />
+        {!note && !noteOpen && <button className="btn small ghost" onClick={() => setNoteOpen(true)}>Add note</button>}
         <button className="btn small ghost" aria-label={`Hide shop ${name}`} onClick={() => setConfirm(true)}>Hide</button>
       </div>
       {confirm && <Confirm question={<>Hide {name}?</>} yes="Yes, hide it" onNo={() => setConfirm(false)} onYes={() => { setConfirm(false); void attempt(() => hideShop(ctx, shop.id)) }} />}
       {error && <p role="alert" className="error">{error}</p>}
-      {note || noteOpen
-        ? <CommitInput value={note} placeholder="Note, e.g. use the blue card" aria-label={`Note for shop ${name}`} autoFocus={noteOpen && !note}
+      {(note || noteOpen) && (
+        <label className="note-field"><span className="muted">Note</span>
+          <CommitInput value={note} placeholder="Note, e.g. use the blue card" aria-label={`Note for shop ${name}`} autoFocus={noteOpen && !note}
             onCommit={(text) => void attempt(() => editShop(ctx, shop.id, { note: text }))} />
-        : <button className="btn small ghost" onClick={() => setNoteOpen(true)}>Add note</button>}
+        </label>
+      )}
     </div>
   )
 }
@@ -81,7 +86,7 @@ function PlaceCard({ place }: { place: Row }) {
   const visible = shops.filter((sh) => sh.hidden_at === null)
   return (
     <Collapsible title={name} count={visible.length ? `${visible.length} ${visible.length === 1 ? 'shop' : 'shops'}` : 'No shops'}>
-      <InlineRename label={name} value={name} onSave={(text) => renamePlace(ctx, place.id, text)} />
+      <InlineRename label={name} value={name} buttonText="Rename place" hideName onSave={(text) => renamePlace(ctx, place.id, text)} />
       <label className="check-row">
         <input type="checkbox" checked={Boolean(place.show_at_home)} onChange={(e) => void setShowAtHome(ctx, place.id, e.target.checked)} />
         <span>Show how many are at home when adding items</span>

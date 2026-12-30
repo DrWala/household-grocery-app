@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addEntry, addNewItemToList, editEntry, findOpenEntry, finishShopping, hideItemAndRemoveEntries, moveToList, putBack, removeEntry, setBoughtNote, tick, untick } from '../../src/client/data/entries'
+import { addEntry, editEntry, findOpenEntry, finishShopping, hideItemAndRemoveEntries, moveToList, putBack, removeEntry, setBoughtNote, tick, untick } from '../../src/client/data/entries'
 import { addItem, hideItem } from '../../src/client/data/items'
 import { addPlace, addShop, hidePlace } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
@@ -250,27 +250,6 @@ describe('moveToList', () => {
   })
 })
 
-describe('addNewItemToList', () => {
-  it('creates the item, its link to the place and the entry in one transaction', async () => {
-    const place = await addPlace(ctx(), 'NTUC')
-    const before = (await peekBatch(db, 'h1', 100)).length
-    const { itemId, entryId } = await addNewItemToList(ctx(), { name: ' Tofu ', categoryId: null, placeId: place, shopId: null, quantity: '2' })
-    expect((await peekBatch(db, 'h1', 100)).slice(before).map((e) => e.op.table)).toEqual(['items', 'sources', 'entries'])
-    expect(await db.items.get(itemId)).toMatchObject({ name: 'Tofu', hidden_at: null })
-    expect(await db.sources.get(sourceId(itemId, place, null))).toBeDefined()
-    expect(await db.entries.get(entryId)).toMatchObject({ item_id: itemId, place_id: place, quantity: '2', status: 'to_buy' })
-  })
-
-  it('changes nothing when the name is blank or the place is gone', async () => {
-    const place = await addPlace(ctx(), 'NTUC')
-    const before = (await peekBatch(db, 'h1', 100)).length
-    await expect(addNewItemToList(ctx(), { name: ' ', categoryId: null, placeId: place, shopId: null, quantity: '' })).rejects.toThrow(/name/i)
-    await expect(addNewItemToList(ctx(), { name: 'Tofu', categoryId: null, placeId: 'nope', shopId: null, quantity: '' })).rejects.toThrow(/place/i)
-    expect((await peekBatch(db, 'h1', 100)).length).toBe(before)
-    expect(await db.items.count()).toBe(0)
-  })
-})
-
 describe('everything queued is acceptable to the server', () => {
   it('passes the server\'s validation for a whole shopping scenario', async () => {
     const { place, other, milk } = await setup()
@@ -279,7 +258,8 @@ describe('everything queued is acceptable to the server', () => {
     await editEntry(ctx(), a, { quantity: '3', note: 'y', shopId: null })
     await tick(ctx(), a); await setBoughtNote(ctx(), a, 'tea instead'); await untick(ctx(), a); await tick(ctx(), a)
     const more = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '1' })
-    const { entryId } = await addNewItemToList(ctx(), { name: 'Tofu', categoryId: null, placeId: place, shopId: null, quantity: '' })
+    const tofu = await addItem(ctx(), { name: 'Tofu', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
+    const entryId = await addEntry(ctx(), { itemId: tofu, placeId: place, shopId: null, quantity: '' })
     await moveToList(ctx(), more, other, null)
     await finishShopping(ctx(), { clear: [a], remove: [entryId], move: [] })
     await putBack(ctx(), a)
@@ -375,10 +355,13 @@ describe('finishing: un-buying when someone else ticked the same entry too', () 
   it('ends only my tick and leaves the entry in the basket with the other person\'s tick', async () => {
     const { place, milk } = await setup()
     const e = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '1' })
-    await tick(ctx('u2'), e); await tick(ctx('u1'), e)
+    await tick(ctx('u2'), e)
+    const t0 = (await db.ticks.toArray()).find((x) => x.entry_id === e)!
+    await db.ticks.add({ ...t0, id: `${t0.id}-mine`, user_id: 'u1', ticked_at: Number(t0.ticked_at) + 5 }) // u1 ticked it too (two phones, synced)
     await finishShopping(ctx('u1'), { clear: [], unbuy: [e], remove: [], move: [] })
     const valid = (await db.ticks.toArray()).filter((t) => t.entry_id === e && t.unticked_at === null)
     expect(valid.map((t) => t.user_id)).toEqual(['u2'])
+    expect((await db.ticks.toArray()).find((t) => t.user_id === 'u1')!.unticked_at).not.toBeNull() // mine really was ended
     expect((await db.entries.get(e))!.status).toBe('in_basket')
   })
 })

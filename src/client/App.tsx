@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
 import { useHash, go, hashQuery } from './router'
+import { showsTabs } from './tabs'
 import { Lists } from './screens/Lists'
 import { Inventory } from './screens/Inventory'
 import { Settings } from './screens/Settings'
@@ -36,15 +37,15 @@ function Shell() {
   const fromList = p[0] === 'inventory' && hashQuery().has('new')
   const tab = fromList ? 'lists' : ['inventory', 'settings'].includes(p[0]) ? p[0] : 'lists'
   return (
-    <div className="app">
+    <div className={'app' + (showsTabs(p) ? '' : ' no-tabs')}>
       <SyncStatus householdName={session.households.find((h) => h.id === householdId)?.name} />
       <Notices db={session.db} householdId={householdId} />
       <PullToRefresh onRefresh={() => engine.syncNow(householdId)}><main>{screen}</main></PullToRefresh>
-      <nav className="tabs" aria-label="Main">
+      {showsTabs(p) && <nav className="tabs" aria-label="Main">
         {[['lists', '', 'Lists'], ['inventory', 'inventory', 'Inventory'], ['settings', 'settings', 'Settings']].map(([k, path, label]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(path)}>{label}</button>
         ))}
-      </nav>
+      </nav>}
     </div>
   )
 }

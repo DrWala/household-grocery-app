@@ -298,3 +298,18 @@ describe('tapping outside a sheet', () => {
   })
 })
 
+describe('Remove from list', () => {
+  it('shows an Undo strip that puts the entry back with its quantity', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Milk' })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Remove from list' }))
+    const strip = await screen.findByRole('status', { name: 'Removed' })
+    expect(strip.textContent).toMatch(/Removed Milk/)
+    await waitFor(async () => expect((await db.entries.toArray())[0].status).toBe('removed'))
+    fireEvent.click(within(strip).getByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect((await db.entries.toArray())[0]).toMatchObject({ status: 'to_buy', quantity: '2 packs' }))
+  })
+})
+

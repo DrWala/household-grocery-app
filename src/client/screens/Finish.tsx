@@ -23,6 +23,7 @@ export function Finish({ placeId }: { placeId: string }) {
   if (!list) return <Top title="Finish shopping" backLabel="Lists" onBack={() => go('')} />
   if (!place) return <Top title="List not found" backLabel="Lists" onBack={() => go('')} />
 
+  const alsoTicked = (e: EntryView) => (e.tickers ?? []).filter((t) => t.id !== c.userId).map((t) => t.name).join(' and ')
   const basket = list.basket
   const mine = basket.filter((e) => e.tickedById === c.userId)
   const others = basket.filter((e) => e.tickedById !== c.userId)
@@ -34,6 +35,7 @@ export function Finish({ placeId }: { placeId: string }) {
   const chosen = basket.filter((e) => known.has(e.entry.id) && selected.has(e.entry.id))
   // Your own ticks that you un-select were not bought after all: they stay where they are, marked as staying on the list.
   const leftOut = mine.filter((e) => known.has(e.entry.id) && !selected.has(e.entry.id))
+  const goBack = leftOut.filter((e) => !alsoTicked(e)) // the ones that really return to the list
 
   const confirm = async () => {
     try {
@@ -53,7 +55,7 @@ export function Finish({ placeId }: { placeId: string }) {
       <span className="grow">
         <span className="name">{e.item.name as string}{e.quantity && <span className="qty"> · {e.quantity}</span>}</span>
         {showWho && <span className="sub">{`ticked by ${e.tickedBy ?? 'Someone'}, ${ago(e.tickedAt ?? 0)}`}</span>}
-        {!showWho && !selected.has(e.entry.id) && <span className="sub">Stays on the list</span>}
+        {!showWho && !selected.has(e.entry.id) && <span className="sub">{alsoTicked(e) ? `Stays in the basket: ${alsoTicked(e)} also ticked it` : 'Stays on the list'}</span>}
       </span>
     </label>
   )
@@ -80,7 +82,7 @@ export function Finish({ placeId }: { placeId: string }) {
       ))}
       {unbought.length > 0 && <p className="muted">These stay on the list.</p>}
       <div className="bar">
-        <button className="btn primary big" onClick={() => void (chosen.length || leftOut.length ? confirm() : go(`place/${placeId}`))}>{chosen.length ? `Clear ${chosen.length} bought ${chosen.length === 1 ? 'item' : 'items'}` : leftOut.length ? `Put ${leftOut.length} back on the list` : 'Done'}</button>
+        <button className="btn primary big" onClick={() => void (chosen.length || leftOut.length ? confirm() : go(`place/${placeId}`))}>{chosen.length ? `Clear ${chosen.length} bought ${chosen.length === 1 ? 'item' : 'items'}` : goBack.length ? `Put ${goBack.length} back on the list` : 'Done'}</button>
       </div>
       <p className="muted">Cleared items stay in the inventory and appear under Recently bought. Anything ticked and not finished clears itself after 7 days.</p>
     </>

@@ -46,7 +46,7 @@ describe('grouping (spec 3.4)', () => {
       const item = await addItem(ctx(), { name: `Item ${i}`, categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
       ids.push(await addEntry(ctx(), { itemId: item, placeId: place, shopId: null, quantity: '' }))
     }
-    for (const id of ids.slice(0, 7)) await tick(ctx('u1'), id)
+    for (const id of ids.slice(0, 7)) { await tick(ctx('u1'), id); await new Promise((r) => setTimeout(r, 2)) } // distinct milliseconds, so "oldest first" is well defined
     await tick(ctx('u2'), ids[7])
     const list = await loadPlaceList(db, 'h1', place, names)
     expect(list.progress).toEqual({ done: 8, total: 10 })

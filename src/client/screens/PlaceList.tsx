@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { HandleSpacer, SortableList, SortableRow } from '../components/Sortable'
 import { useWakeLock } from '../components/WakeLock'
-import { editEntry, moveToList, removeEntry, setBoughtNote, tick, untick } from '../data/entries'
+import { useUndo } from '../components/Undo'
+import { editEntry, moveToList, removeEntry, restoreEntry, setBoughtNote, tick, untick } from '../data/entries'
 import { useDataCtx, usePlaces, useShops } from '../data/hooks'
 import { ValidationError } from '../data/ops'
 import { moveCategory, moveEntry, moveShop, type MoveTo } from '../data/order'
@@ -21,6 +22,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
   const list = usePlaceList(placeId)
   const [open, setOpen] = useState<{ view: EntryView; where: Where | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const undo = useUndo()
   useWakeLock()
   usePolling()
 
@@ -128,11 +130,12 @@ export function PlaceList({ placeId }: { placeId: string }) {
           {basket.map((e) => row(e, null))}
         </section>
       )}
+      {undo.strip}
       {open && (
         <EntrySheet
           view={open.view} where={open.where} shops={shops.map((s) => ({ id: s.id, name: s.name as string }))}
           others={places.filter((p) => p.id !== placeId && p.hidden_at === null).map((p) => ({ id: p.id, name: p.name as string }))}
-          onClose={() => setOpen(null)} run={run}
+          onClose={() => setOpen(null)} run={run} onRemoved={(label, id) => undo.offer(`Removed ${label}`, () => restoreEntry(c, id))}
           move={(to) => open.where ? moveEntry(c, placeId, open.where.shopId, open.view.item.id, open.where.itemIds, to) : Promise.resolve()}
         />
       )}
@@ -140,9 +143,9 @@ export function PlaceList({ placeId }: { placeId: string }) {
   )
 }
 
-function EntrySheet({ view, where, shops, others, onClose, run, move }: {
+function EntrySheet({ view, where, shops, others, onClose, run, move, onRemoved }: {
   view: EntryView; where: Where | null; shops: Array<{ id: string; name: string }>; others: Array<{ id: string; name: string }>
-  onClose: () => void; run: (fn: () => Promise<unknown>) => Promise<void>; move: (to: MoveTo) => Promise<unknown>
+  onClose: () => void; run: (fn: () => Promise<unknown>) => Promise<void>; move: (to: MoveTo) => Promise<unknown>; onRemoved: (label: string, entryId: string) => void
 }) {
   const c = useDataCtx()
   const e = view.entry
@@ -186,7 +189,7 @@ function EntrySheet({ view, where, shops, others, onClose, run, move }: {
           </select>
         </label>
       )}
-      <button className="btn danger" onClick={() => done(() => removeEntry(c, e.id))}>Remove from list</button>
+      <button className="btn danger" onClick={() => done(async () => { await removeEntry(c, e.id); onRemoved(view.item.name as string, e.id) })}>Remove from list</button>
     </Sheet>
   )
 }

@@ -236,3 +236,24 @@ describe('late ticks and the button wording', () => {
   })
 })
 
+/** Two people ticked the same entry (which can only happen when two phones sync): u2 ticked it first, then `by`. */
+async function tickAlsoBy(by: string, entryId: string, first: string) {
+  await tick(ctx(first), entryId)
+  const t = (await db.ticks.toArray()).find((x) => x.entry_id === entryId)!
+  await db.ticks.add({ ...t, id: `${t.id}-also`, user_id: by, ticked_at: Number(t.ticked_at) + 5 })
+}
+
+describe('when someone else ticked the same entry too', () => {
+  it('says so, and keeps it in the basket for them when you un-tick yours', async () => {
+    const { place, entries } = await tenOnNtuc()
+    await tickAlsoBy('u1', entries[0], 'u2')
+    wrap(<Finish placeId={place} />)
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Item 0/ }))
+    expect(await screen.findByText(/Stays in the basket: Dad also ticked it/)).toBeTruthy()
+    expect(screen.queryByText('Stays on the list')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(async () => expect((await db.ticks.toArray()).filter((t) => t.entry_id === entries[0] && t.unticked_at === null).map((t) => t.user_id)).toEqual(['u2']))
+    expect(await statusOf(entries[0])).toBe('in_basket')
+  })
+})
+

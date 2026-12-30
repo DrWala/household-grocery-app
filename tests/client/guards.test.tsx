@@ -4,7 +4,7 @@ import { SessionContext, type Session } from '../../src/client/auth/session'
 import { addEntry, finishShopping, hideItemAndRemoveEntries, removeEntry, tick } from '../../src/client/data/entries'
 import { canHide } from '../../src/client/data/guards'
 import { addItem, hideItem } from '../../src/client/data/items'
-import { addCategory, addPlace, addShop, hidePlace, hideShop, unhideShop, ValidationError } from '../../src/client/data/places'
+import { editShop, addCategory, addPlace, addShop, hidePlace, hideShop, unhideShop, ValidationError } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 import { countPending, peekBatch } from '../../src/client/db/outbox'
 import { Inventory } from '../../src/client/screens/Inventory'
@@ -168,6 +168,21 @@ describe('Settings', () => {
     const alert = await screen.findByRole('alert')
     expect(alert.closest('.shop-block')?.textContent).toMatch(/Giant/)
     expect((await db.shops.get(shop))!.hidden_at).toBeNull()
+  })
+
+  it('shows the place name once inside its card, with the shop note labelled and Add note beside Hide', async () => {
+    const place = await addPlace(ctx(), 'Malaysia')
+    const giant = await addShop(ctx(), place, 'Giant', ''); await addShop(ctx(), place, 'Lotus', '')
+    await editShop(ctx(), giant, { note: 'blue card' })
+    wrap(<Settings />)
+    await openAll()
+    const card = (await screen.findByRole('button', { name: /^Malaysia/ })).closest('.card') as HTMLElement
+    expect(within(card).getAllByText('Malaysia')).toHaveLength(1)
+    expect(within(card).getByRole('button', { name: 'Rename Malaysia' })).toBeTruthy()
+    const giantBlock = (await within(card).findByLabelText('Note for shop Giant')).closest('.shop-block') as HTMLElement
+    expect(within(giantBlock).getByText('Note')).toBeTruthy()
+    const lotus = within(card).getByRole('button', { name: 'Hide shop Lotus' }).closest('.shop-block') as HTMLElement
+    expect(lotus.querySelector('.row')!.contains(within(lotus).getByRole('button', { name: 'Add note' }))).toBe(true)
   })
 
   it('hides a shop with nothing on it and shows it again from the hidden shops', async () => {

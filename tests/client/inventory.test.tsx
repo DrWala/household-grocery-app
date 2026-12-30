@@ -579,6 +579,10 @@ describe('sheet and form styling for phones', () => {
   it('tells the browser the page has a dark mode, so form controls are not bright white', () => {
     expect(css()).toMatch(/color-scheme:\s*light dark/)
   })
+  it('keeps the long sheet button label on one line at 375px, and confirm buttons side by side', () => {
+    expect(css()).toMatch(/\.sheet-actions\s*>\s*\.btn\s*\{[^}]*font-size:\s*16px/)
+    expect(css()).toMatch(/\.confirm-actions\s*\{[^}]*display:\s*flex/)
+  })
   it('uses the brand green for checkboxes', () => {
     expect(css()).toMatch(/accent-color:\s*var\(--brand\)/)
   })
