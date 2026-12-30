@@ -126,3 +126,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brand); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .sync-dot { position: fixed; top: env(safe-area-inset-top); right: 0; z-index: 6; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; cursor: pointer; }
 .sync-dot .dot { margin: 0; }
+.swipe { position: relative; overflow-x: clip; } .swipe.moving { overflow: hidden; } /* clipping only while swiping, so a row being dragged to reorder is never cut off */
+.swipe-body { position: relative; background: var(--bg); touch-action: pan-y; }
+.swipe-remove { position: absolute; top: 0; right: 0; bottom: 0; width: 96px; border: 0; background: var(--danger); color: #fff; font-weight: 700; font-size: 16px; cursor: pointer; }
+.swipe:not(.moving) .swipe-remove { visibility: hidden; }

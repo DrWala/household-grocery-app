@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { useWakeLock } from '../../src/client/components/WakeLock'
@@ -356,6 +356,75 @@ describe('Remove from list', () => {
     await waitFor(async () => expect((await db.entries.toArray())[0].status).toBe('removed'))
     fireEvent.click(within(strip).getByRole('button', { name: 'Undo' }))
     await waitFor(async () => expect((await db.entries.toArray())[0]).toMatchObject({ status: 'to_buy', quantity: '2 packs' }))
+  })
+})
+
+describe('the swipe Remove button stays out of the way', () => {
+  const css = readFileSync('src/client/styles.css', 'utf8')
+  it('is hidden until a swipe, so it can never cover the Edit button', () => {
+    expect(css).toMatch(/\.swipe:not\(\.moving\)\s+\.swipe-remove\s*\{[^}]*visibility:\s*hidden/)
+  })
+  it('keeps the row above the button and never makes the page scroll sideways', () => {
+    expect(css).toMatch(/\.swipe-body\s*\{[^}]*position:\s*relative/)
+    expect(css.match(/\.swipe-body\s*\{[^}]*\}/)?.[0]).not.toMatch(/z-index/) // a z-index here would paint list rows over the fixed tab bar and Finish bar
+    expect(css).toMatch(/\.swipe\s*\{[^}]*overflow-x:\s*clip/)
+  })
+})
+
+describe('swiping an entry to remove it', () => {
+  const swipe = (el: HTMLElement, dx: number, dy = 0) => {
+    fireEvent.touchStart(el, { touches: [{ clientX: 300, clientY: 100 }] })
+    fireEvent.touchMove(el, { touches: [{ clientX: 300 + dx, clientY: 100 + dy }] })
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX: 300 + dx, clientY: 100 + dy }] })
+  }
+  const removeBtn = (name: string) => screen.queryByRole('button', { name: `Remove ${name} from list` })
+
+  it('shows nothing extra until swiped; a swipe left reveals Remove, and tapping it removes with Undo', async () => {
+    const { place } = await listOf(['Milk', 'Bread'])
+    view(place)
+    const milk = await screen.findByRole('button', { name: /^Milk/ })
+    expect(removeBtn('Milk')).toBeNull()
+    swipe(milk, -120)
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Milk from list' }))
+    const strip = await screen.findByRole('status', { name: 'Removed' })
+    expect(strip.textContent).toMatch(/Removed Milk/)
+    await waitFor(async () => expect((await db.entries.toArray()).find((e) => e.status === 'removed')).toBeTruthy())
+    fireEvent.click(within(strip).getByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect((await db.entries.toArray()).filter((e) => e.status === 'to_buy')).toHaveLength(2))
+  })
+  it('ignores a short swipe and an up-and-down scroll, and a plain tap still ticks', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    const milk = await screen.findByRole('button', { name: /^Milk/ })
+    swipe(milk, -20)
+    swipe(milk, -120, 200) // mostly vertical: the person is scrolling
+    expect(removeBtn('Milk')).toBeNull()
+    fireEvent.click(milk)
+    await screen.findByText(/ticked by Sam/i)
+  })
+  it('only clips the row while swiping, so dragging to reorder is never cut off', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    const milk = await screen.findByRole('button', { name: /^Milk/ })
+    const wrap = milk.closest('.swipe') as HTMLElement
+    expect(wrap.classList.contains('moving')).toBe(false)
+    swipe(milk, -120)
+    await waitFor(() => expect(wrap.classList.contains('moving')).toBe(true))
+  })
+  it('does not offer it for something already in the basket', async () => {
+    const { place, entries } = await listOf(['Milk'])
+    await tick(ctx(), entries[0])
+    view(place)
+    swipe(await screen.findByRole('button', { name: /^Milk/ }), -120)
+    expect(removeBtn('Milk')).toBeNull()
+  })
+  it('closes again when the person taps elsewhere', async () => {
+    const { place } = await listOf(['Milk', 'Bread'])
+    view(place)
+    swipe(await screen.findByRole('button', { name: /^Milk/ }), -120)
+    await screen.findByRole('button', { name: 'Remove Milk from list' })
+    fireEvent.touchStart(await screen.findByRole('button', { name: /^Bread/ }), { touches: [{ clientX: 100, clientY: 300 }] })
+    await waitFor(() => expect(removeBtn('Milk')).toBeNull())
   })
 })
 

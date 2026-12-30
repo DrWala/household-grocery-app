@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { HandleSpacer, SortableList, SortableRow } from '../components/Sortable'
+import { SwipeToRemove } from '../components/SwipeToRemove'
 import { useWakeLock } from '../components/WakeLock'
 import { useUndo } from '../components/Undo'
 import { editEntry, moveToList, removeEntry, restoreEntry, setBoughtNote, tick, untick } from '../data/entries'
@@ -61,8 +62,12 @@ export function PlaceList({ placeId }: { placeId: string }) {
       </>
     )
     const cls = 'entry' + (done ? ' done' : '') + (v.itemHidden ? ' hidden-item' : '')
-    if (where) return <SortableRow key={v.entry.id} id={v.entry.id} label={name} className={cls} solo={where.itemIds.length < 2}>{(handle) => body(handle)}</SortableRow>
-    return <div key={v.entry.id} className={cls}>{body()}</div>
+    const inner = where
+      ? <SortableRow id={v.entry.id} label={name} className={cls} solo={where.itemIds.length < 2}>{(handle) => body(handle)}</SortableRow>
+      : <div className={cls}>{body()}</div>
+    if (done) return <div key={v.entry.id}>{inner}</div> // in the basket: untick first
+    const remove = () => void run(async () => { await removeEntry(c, v.entry.id); undo.offer(`Removed ${name}`, () => restoreEntry(c, v.entry.id)) })
+    return <SwipeToRemove key={v.entry.id} label={name} onRemove={remove}>{inner}</SwipeToRemove>
   }
 
   const moveEntryBy = (cat: CategoryGroup<EntryView>, g: ShopGroup, entryId: string, overId: string) => {
