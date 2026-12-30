@@ -44,7 +44,7 @@ test('with 10 items on NTUC and 8 ticked, finishing leaves exactly the 2 unbough
   await expect(a.page.locator('.entry')).toHaveCount(2)
   expect((await shownOrder(a.page)).sort()).toEqual(['Thing I', 'Thing J'])
 
-  await refreshUntil(b.page, async () => { await openPlace(b.page, 'Beta NTUC'); await expect(b.page.locator('.entry')).toHaveCount(1, { timeout: 1500 }) })
+  await refreshUntil(b.page, async () => { await openPlace(b.page, 'Beta NTUC'); await expect(b.page.locator('.entry')).toHaveCount(2, { timeout: 1500 }) })
   expect((await shownOrder(b.page)).sort()).toEqual(['Thing I', 'Thing J'])
   await expect(b.page.getByText('0 of 2 done')).toBeVisible()
   await a.ctx.close(); await b.ctx.close()
@@ -69,6 +69,7 @@ test('a whole shopping trip works offline, survives closing the browser, and arr
 
   // Shop: tick all three.
   await tickItem(a.page, 'Oat milk'); await tickItem(a.page, 'Soap'); await tickItem(a.page, 'Rice bag')
+  await expect(a.page.getByText('3 of 3 done')).toBeVisible() // wait until the last tick is saved before closing the browser
 
   // Close the browser and open it again, still offline.
   await a.ctx.close()
@@ -93,7 +94,7 @@ test('a whole shopping trip works offline, survives closing the browser, and arr
   // Back online: everything is sent; the other phone sees the same, with no duplicates.
   await ctx.setOffline(false)
   await expect(page.getByText(/^Synced$/)).toBeVisible({ timeout: 20_000 })
-  await refreshUntil(b.page, async () => { await openPlace(b.page, 'Offline Mart'); await expect(b.page.locator('.entry')).toHaveCount(2, { timeout: 1500 }) })
+  await refreshUntil(b.page, async () => { await openPlace(b.page, 'Offline Mart'); await expect(b.page.locator('.entry')).toHaveCount(1, { timeout: 1500 }) })
   expect(await shownOrder(b.page)).toEqual(['Soap'])
   await openTab(b.page, 'Lists')
   await b.page.getByRole('button', { name: 'Recently bought' }).click()
