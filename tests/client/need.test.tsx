@@ -276,3 +276,14 @@ describe('Create opens the same new-item form as Inventory', () => {
     expect(await db.items.where('household_id').equals('h1').filter((i) => i.name === 'Tofu').count()).toBe(0)
   })
 })
+
+describe('opened from the home screen with no list chosen yet', () => {
+  it('says to tap a list above, until one is chosen', async () => {
+    await setup()
+    view()
+    expect(await screen.findByText(/Tap a list above/i)).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Malaysia' }))
+    await waitFor(() => expect(screen.queryByText(/Tap a list above/i)).toBeNull())
+  })
+})
+

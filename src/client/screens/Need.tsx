@@ -53,7 +53,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
       )}
     </>
   )
-  if (!placeId) return <>{header}{places.length === 0 && <p className="empty">Add a place in Settings first.</p>}</>
+  if (!placeId) return <>{header}{places.length === 0 ? <p className="empty">Add a place in Settings first.</p> : <p className="empty">Tap a list above to choose where it goes.</p>}</>
 
   const pool = scope === 'place' ? items.filter((i) => sources.some((s) => s.item_id === i.id && s.place_id === placeId && (!shop || ((s.shop_id as string) || '') === shop))) : items
   const sorted = [...pool].sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'en'))
