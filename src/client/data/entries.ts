@@ -176,6 +176,11 @@ export async function finishShopping(c: DataCtx, plan: FinishPlan): Promise<{ cl
     const e = await c.db.entries.get(m.id)
     if (!live(e, c) || (e.status !== 'to_buy' && !unbought.has(m.id))) continue
     await check(c, e.item_id as string, m.placeId, m.shopId)
+    // One waiting entry per item per list: moving onto a list that already has it would make two.
+    if (m.placeId !== e.place_id && (await c.db.entries.where('household_id').equals(c.householdId).toArray()).some((x) => x.id !== m.id && x.deleted_at === null && x.status === 'to_buy' && x.item_id === e.item_id && x.place_id === m.placeId)) {
+      const there = await c.db.places.get(m.placeId)
+      throw new ValidationError(`That item is already on the ${(there?.name as string) ?? 'other'} list.`)
+    }
     ops.push(...(await sourceOpIfMissing(c, e.item_id as string, m.placeId, m.shopId)))
     ops.push(upsert('entries', m.id, { place_id: m.placeId, shop_id: m.shopId ?? '' }))
   }

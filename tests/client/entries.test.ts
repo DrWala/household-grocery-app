@@ -383,3 +383,13 @@ describe('finishing: un-buying when someone else ticked the same entry too', () 
   })
 })
 
+describe('moving onto a list that already has the item', () => {
+  it('is refused with a message, and nothing changes', async () => {
+    const { place, other, milk } = await setup()
+    const a = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '2' })
+    await addEntry(ctx(), { itemId: milk, placeId: other, shopId: null, quantity: '1' })
+    await expect(moveToList(ctx(), a, other, null)).rejects.toThrow(/already on/i)
+    expect(await db.entries.get(a)).toMatchObject({ place_id: place, status: 'to_buy' })
+  })
+})
+
