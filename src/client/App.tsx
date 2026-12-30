@@ -15,7 +15,7 @@ import { useSession } from './auth/session'
 import { Join } from './auth/Join'
 import { PullToRefresh } from './PullToRefresh'
 import { Notices } from './Notices'
-import { SyncStatus } from './SyncStatus'
+import { SyncStatus, householdLabel } from './SyncStatus'
 import { SyncProvider, useSync } from './sync/SyncProvider'
 import { UpdateGate } from './update/UpdateScreens'
 import { updater } from './update/instance'
@@ -38,7 +38,7 @@ function Shell() {
   const tab = fromList ? 'lists' : ['inventory', 'settings'].includes(p[0]) ? p[0] : 'lists'
   return (
     <div className={'app' + (showsTabs(p) ? '' : ' no-tabs')}>
-      <SyncStatus householdName={session.households.find((h) => h.id === householdId)?.name} />
+      <SyncStatus householdName={householdLabel(session.households, householdId)} />
       <Notices db={session.db} householdId={householdId} />
       <PullToRefresh onRefresh={() => engine.syncNow(householdId)}><main>{screen}</main></PullToRefresh>
       {showsTabs(p) && <nav className="tabs" aria-label="Main">

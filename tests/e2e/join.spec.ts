@@ -47,7 +47,7 @@ test('an invited person joins from a second browser profile and stays logged in'
 
   // Typing the code into the app (lower case, spaces) logs them in.
   const page = await typeCodeAndJoin(ctx, code)
-  await expect(page.getByText('Our home').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: /shopping lists/i })).toBeVisible()
   expect(await inviteStatus(request, 'Robin')).toBe('used')
 
   // Close the whole browser profile and open it again: still logged in.
@@ -64,7 +64,7 @@ test('used, expired and cancelled codes fail with a clear message', async ({ req
   const used = await newInvite(request, 'Used Person')
   const first = await browser.newContext({ baseURL: APP })
   await typeCodeAndJoin(first, used)
-  await expect((await first.pages()[0]).getByText('Our home').first()).toBeVisible()
+  await expect((await first.pages()[0]).getByRole('heading', { name: /shopping lists/i })).toBeVisible()
 
   const other = await browser.newContext({ baseURL: APP })
   const p1 = await typeCodeAndJoin(other, used)
