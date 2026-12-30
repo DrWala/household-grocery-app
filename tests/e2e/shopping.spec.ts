@@ -44,7 +44,7 @@ test('with 10 items on NTUC and 8 ticked, finishing leaves exactly the 2 unbough
   await expect(a.page.locator('.entry')).toHaveCount(2)
   expect((await shownOrder(a.page)).sort()).toEqual(['Thing I', 'Thing J'])
 
-  await refreshUntil(b.page, async () => { await openPlace(b.page, 'Beta NTUC'); await expect(b.page.locator('.entry')).toHaveCount(2, { timeout: 1500 }) })
+  await refreshUntil(b.page, async () => { await openPlace(b.page, 'Beta NTUC'); await expect(b.page.locator('.entry')).toHaveCount(1, { timeout: 1500 }) })
   expect((await shownOrder(b.page)).sort()).toEqual(['Thing I', 'Thing J'])
   await expect(b.page.getByText('0 of 2 done')).toBeVisible()
   await a.ctx.close(); await b.ctx.close()
@@ -67,12 +67,8 @@ test('a whole shopping trip works offline, survives closing the browser, and arr
   await expect(a.page.getByLabel('Quantity for Soap')).toBeVisible()
   await a.page.getByRole('button', { name: 'Done' }).click()
 
-  // Shop: tick all three, and say 1 more rice bag is still needed.
+  // Shop: tick all three.
   await tickItem(a.page, 'Oat milk'); await tickItem(a.page, 'Soap'); await tickItem(a.page, 'Rice bag')
-  await a.page.getByRole('button', { name: 'Details for Rice bag' }).click()
-  await a.page.getByLabel('Quantity still needed').fill('1 more')
-  await a.page.getByRole('button', { name: 'Still need more' }).click()
-  await expect(entry(a.page, 'Rice bag').filter({ hasText: '1 more' })).toBeVisible()
 
   // Close the browser and open it again, still offline.
   await a.ctx.close()
@@ -82,7 +78,7 @@ test('a whole shopping trip works offline, survives closing the browser, and arr
   await page.goto('/')
   await expect(page.getByRole('heading', { name: /shopping lists/i })).toBeVisible()
   await openPlace(page, 'Offline Mart')
-  await expect(page.getByText('3 of 4 done')).toBeVisible()
+  await expect(page.getByText('3 of 3 done')).toBeVisible()
 
   // Finish, then put the soap back.
   await page.getByRole('button', { name: 'Finish shopping' }).click()
@@ -98,8 +94,7 @@ test('a whole shopping trip works offline, survives closing the browser, and arr
   await ctx.setOffline(false)
   await expect(page.getByText(/^Synced$/)).toBeVisible({ timeout: 20_000 })
   await refreshUntil(b.page, async () => { await openPlace(b.page, 'Offline Mart'); await expect(b.page.locator('.entry')).toHaveCount(2, { timeout: 1500 }) })
-  expect((await shownOrder(b.page)).sort()).toEqual(['Rice bag', 'Soap'])
-  await expect(entry(b.page, 'Rice bag')).toContainText('1 more')
+  expect(await shownOrder(b.page)).toEqual(['Soap'])
   await openTab(b.page, 'Lists')
   await b.page.getByRole('button', { name: 'Recently bought' }).click()
   // The household's history also holds other tests' items, so look at ours: each was bought once, nothing doubled.

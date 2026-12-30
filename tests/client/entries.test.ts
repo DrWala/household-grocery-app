@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addEntry, addNewItemToList, editEntry, findOpenEntry, finishShopping, hideItemAndRemoveEntries, moveToList, putBack, removeEntry, setBoughtNote, stillNeedMore, tick, untick } from '../../src/client/data/entries'
+import { addEntry, addNewItemToList, editEntry, findOpenEntry, finishShopping, hideItemAndRemoveEntries, moveToList, putBack, removeEntry, setBoughtNote, tick, untick } from '../../src/client/data/entries'
 import { addItem, hideItem } from '../../src/client/data/items'
 import { addPlace, addShop, hidePlace } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
@@ -153,16 +153,6 @@ describe('ticking', () => {
     await setBoughtNote(ctx(), id, 'got Assam tea instead')
     expect((await db.ticks.toArray())[0].bought_note).toBe('got Assam tea instead')
   })
-
-  it('"still need more" ticks the entry and makes a new open one for the rest', async () => {
-    const { place, milk } = await setup()
-    const id = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '5 packs', note: 'brand X' })
-    await stillNeedMore(ctx(), id, '2 packs')
-    expect((await db.entries.get(id))!.status).toBe('in_basket')
-    const open = await byStatus('to_buy')
-    expect(open).toHaveLength(1)
-    expect(open[0]).toMatchObject({ item_id: milk, place_id: place, quantity: '2 packs', note: 'brand X' })
-  })
 })
 
 describe('finishing', () => {
@@ -288,7 +278,7 @@ describe('everything queued is acceptable to the server', () => {
     const a = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: shop, quantity: '2', note: 'x' })
     await editEntry(ctx(), a, { quantity: '3', note: 'y', shopId: null })
     await tick(ctx(), a); await setBoughtNote(ctx(), a, 'tea instead'); await untick(ctx(), a); await tick(ctx(), a)
-    const more = await stillNeedMore(ctx(), a, '1')
+    const more = await addEntry(ctx(), { itemId: milk, placeId: place, shopId: null, quantity: '1' })
     const { entryId } = await addNewItemToList(ctx(), { name: 'Tofu', categoryId: null, placeId: place, shopId: null, quantity: '' })
     await moveToList(ctx(), more, other, null)
     await finishShopping(ctx(), { clear: [a], remove: [entryId], move: [] })

@@ -132,15 +132,6 @@ export async function setBoughtNote(c: DataCtx, entryId: string, note: string): 
   await send(c, [upsert('ticks', target.id, { bought_note: note.trim().slice(0, 500) })])
 }
 
-/** Bought some but not all: this entry goes in the basket and a new one for the rest stays on the list. */
-export async function stillNeedMore(c: DataCtx, entryId: string, remaining: string): Promise<string> {
-  const entry = await c.db.entries.get(entryId)
-  if (!live(entry, c)) throw new ValidationError('That entry is not there any more.')
-  const fresh = await newEntryOps(c, { itemId: entry.item_id as string, placeId: entry.place_id as string, shopId: (entry.shop_id as string) || null, quantity: remaining, note: entry.note as string })
-  await send(c, [...(entry.status === 'to_buy' ? tickOps(c, entryId) : []), ...fresh.ops])
-  return fresh.id
-}
-
 export type FinishPlan = {
   clear: string[]
   /** In the basket but not actually bought: their ticks end and they go back under To buy (then remove/move may apply). */

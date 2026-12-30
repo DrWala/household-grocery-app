@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { HandleSpacer, SortableList, SortableRow } from '../components/Sortable'
 import { useWakeLock } from '../components/WakeLock'
-import { editEntry, moveToList, removeEntry, setBoughtNote, stillNeedMore, tick, untick } from '../data/entries'
+import { editEntry, moveToList, removeEntry, setBoughtNote, tick, untick } from '../data/entries'
 import { useDataCtx, usePlaces, useShops } from '../data/hooks'
 import { ValidationError } from '../data/ops'
 import { moveCategory, moveEntry, moveShop, type MoveTo } from '../data/order'
@@ -150,14 +150,13 @@ function EntrySheet({ view, where, shops, others, onClose, run, move }: {
   const [qty, setQty] = useState(view.quantity)
   const [note, setNote] = useState(view.note)
   const [bought, setBought] = useState('')
-  const [rest, setRest] = useState('')
   const saveEdits = async () => {
     const patch = { ...(qty !== view.quantity ? { quantity: qty } : {}), ...(note !== view.note ? { note } : {}) }
     if (Object.keys(patch).length) await editEntry(c, e.id, patch)
     if (inBasket && bought) await setBoughtNote(c, e.id, bought)
   }
   const done = (fn: () => Promise<unknown>) => void run(async () => { await fn(); onClose() })
-  // Moving or "still need more" must not throw away what was just typed, so edits are saved first.
+  // Moving must not throw away what was just typed, so edits are saved first.
   const doneKeepingEdits = (fn: () => Promise<unknown>) => done(async () => { await saveEdits(); await fn() })
   const save = () => done(saveEdits)
   return (
@@ -165,10 +164,6 @@ function EntrySheet({ view, where, shops, others, onClose, run, move }: {
       <label>Quantity<input value={qty} onChange={(x) => setQty(x.target.value)} placeholder="e.g. 2 packs" /></label>
       <label>Note for this entry<input value={note} onChange={(x) => setNote(x.target.value)} placeholder="e.g. only if on offer" /></label>
       {inBasket && <label>What was actually bought<input value={bought} onChange={(x) => setBought(x.target.value)} placeholder="e.g. got Assam tea instead" /></label>}
-      <div className="inline">
-        <input value={rest} onChange={(x) => setRest(x.target.value)} placeholder="Still needed, e.g. 1 more" aria-label="Quantity still needed" />
-        <button className="btn" disabled={!rest.trim()} onClick={() => doneKeepingEdits(() => stillNeedMore(c, e.id, rest))}>Still need more</button>
-      </div>
       {where && (
         <div className="inline">
           <button className="btn" onClick={() => void run(() => move('up'))}>Move up</button>

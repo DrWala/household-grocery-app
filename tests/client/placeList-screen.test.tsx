@@ -193,15 +193,6 @@ describe('entry details', () => {
     expect(screen.queryByRole('button', { name: /^Milk/ })).toBeNull()
   })
 
-  it('"Still need more" ticks the entry and leaves a new one for the rest', async () => {
-    const { place } = await listOf(['Milk'])
-    view(place)
-    fireEvent.click(await screen.findByRole('button', { name: 'Details for Milk' }))
-    fireEvent.change(await screen.findByLabelText(/still needed/i), { target: { value: '1 more' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Still need more' }))
-    await waitFor(async () => expect((await db.entries.toArray()).map((e) => [e.status, e.quantity]).sort()).toEqual([['in_basket', '2 packs'], ['to_buy', '1 more']]))
-  })
-
   it('moves an entry to another list', async () => {
     const { place } = await listOf(['Milk'])
     const other = await addPlace(ctx(), 'India')
