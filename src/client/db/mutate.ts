@@ -29,6 +29,7 @@ export async function wipeHousehold(db: GroceryDb, householdId: string): Promise
     for (const t of SYNCED) await db[t].where('household_id').equals(householdId).delete()
     await db.outbox.where('householdId').equals(householdId).delete()
     await db.meta.delete(`sync:${householdId}`)
+    await db.meta.delete(`members:${householdId}`)
   })
 }
 

@@ -128,4 +128,12 @@ describe('wiping', () => {
     expect(await db.meta.count()).toBe(0)
     expect(await db.events.count()).toBe(1)
   })
+
+  it('wipes the saved member names with the household, so a removed person\'s old household leaves no names behind', async () => {
+    await db.meta.put({ key: 'members:h1', value: [{ id: 'u1', name: 'Sam' }] })
+    await db.meta.put({ key: 'members:h2', value: [{ id: 'u1', name: 'Sam' }] })
+    await wipeHousehold(db, 'h1')
+    expect(await db.meta.get('members:h1')).toBeUndefined()
+    expect(await db.meta.get('members:h2')).toBeDefined()
+  })
 })

@@ -146,3 +146,22 @@ describe('members (names for ticks)', () => {
     expect(memberName(await loadMembers(db, 'h1'), 'u1')).toBe('Sam')
   })
 })
+
+describe('an item with both a particular shop and "any shop" at one place', () => {
+  it('shows once, under the particular shop', async () => {
+    const place = await addPlace(ctx(), 'Singapore')
+    const ntuc = await addShop(ctx(), place, 'NTUC', '')
+    await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }, { placeId: place, shopId: ntuc }] })
+    const groups = await loadPlanList(db, 'h1', place, names)
+    const rows = groups.flatMap((g) => g.categories.flatMap((c) => c.items.map(() => g.shopName)))
+    expect(rows).toEqual(['NTUC'])
+  })
+  it('still shows under Any shop when that is its only link', async () => {
+    const place = await addPlace(ctx(), 'Singapore')
+    await addShop(ctx(), place, 'NTUC', '')
+    await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] })
+    const groups = await loadPlanList(db, 'h1', place, names)
+    expect(groups.flatMap((g) => g.categories.flatMap((c) => c.items))).toHaveLength(1)
+  })
+})
+

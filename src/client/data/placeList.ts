@@ -143,7 +143,10 @@ export async function loadPlanList(db: GroceryDb, householdId: string, placeId: 
       }
       return { plan, shopId, categoryId: x.categories.has(str(item.category_id)) ? str(item.category_id) : null, order: { id: s.id, position: s.position } }
     })
-  return groupBy(rows, placeId, x, (r) => r.plan).map((g) => ({ ...g, categories: g.categories.map(({ entries, ...c }) => ({ ...c, items: entries })) }))
+  // An item linked both to a particular shop and to "any shop" shows once, under the particular shop.
+  const withShop = new Set(rows.filter((r) => r.shopId).map((r) => r.plan.item.id))
+  const shown = rows.filter((r) => r.shopId || !withShop.has(r.plan.item.id))
+  return groupBy(shown, placeId, x, (r) => r.plan).map((g) => ({ ...g, categories: g.categories.map(({ entries, ...c }) => ({ ...c, items: entries })) }))
 }
 
 export function usePlaceList(placeId: string): PlaceListView | undefined {

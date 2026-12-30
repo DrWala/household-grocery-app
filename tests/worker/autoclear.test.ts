@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
-import { autoClear } from '../../src/server/sync/autoclear'
+import { autoClear, autoClearQuietly } from '../../src/server/sync/autoclear'
 import { applyOps } from '../../src/server/sync/apply'
 import { seedAccounts } from '../../src/server/seed'
 import { createSession } from '../../src/server/sessions'
@@ -12,7 +12,7 @@ let n = 0
 const op = (table: Op['table'], rowId: string, fields: Op['fields'], ts = T0): Op => ({ id: `op-${++n}`, v: 1, table, rowId, kind: 'upsert', fields, ts })
 const NOW = T0 + 30 * DAY
 
-async function basket(entryId: string, tickedAt: number, extra: { unticked?: number; household?: string; user?: string; at?: number } = {}) {
+async function basket(entryId: string, tickedAt: number, extra: { unticked?: number; household?: string; user?: string; at?: number; arrive?: number } = {}) {
   const at = extra.at ?? T0
   const household = extra.household ?? 'h-home'
   const user = extra.user ?? 'u-sam'
@@ -21,7 +21,7 @@ async function basket(entryId: string, tickedAt: number, extra: { unticked?: num
     op('entries', entryId, { item_id: `i-${household}`, place_id: `p-${household}`, shop_id: '', quantity: '1', status: 'in_basket', added_by: user }, at),
     op('ticks', `t-${entryId}`, { entry_id: entryId, user_id: user, ticked_at: tickedAt, unticked_at: extra.unticked ?? null, bought_note: '' }, at),
   ]
-  await applyOps(env.DB, { householdId: household, userId: user, ops, now: Math.max(NOW, at) })
+  await applyOps(env.DB, { householdId: household, userId: user, ops, now: extra.arrive ?? Math.max(at, Math.min(tickedAt, NOW)) })
 }
 const row = (table: string, id: string) => env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(id).first<Record<string, unknown>>()
 const rev = async (h = 'h-home') => (await env.DB.prepare('SELECT rev FROM households WHERE id = ?').bind(h).first<{ rev: number }>())!.rev
@@ -98,3 +98,42 @@ describe('autoClear', () => {
     expect(body.rev).toBe(since + 1)
   })
 })
+
+describe('autoClear and wrong phone clocks', () => {
+  it('does not clear at once what a phone with its clock a month behind just ticked', async () => {
+    await seedAccounts(env.DB)
+    await basket('slow-phone', NOW - 40 * DAY, { arrive: NOW - 1000 }) // the tick reached the server just now
+    expect((await autoClear(env.DB, 'h-home', NOW)).cleared).toBe(0)
+    expect((await row('entries', 'slow-phone'))!.status).toBe('in_basket')
+  })
+  it('still clears, 7 days after it arrived, what a phone with its clock ahead ticked', async () => {
+    await seedAccounts(env.DB)
+    await basket('fast-phone', NOW + 60 * DAY, { arrive: NOW - 8 * DAY })
+    expect((await autoClear(env.DB, 'h-home', NOW)).cleared).toBe(1)
+  })
+})
+
+describe('autoClear with a big backlog', () => {
+  it('clears everything expired in one run, not just the first 100', async () => {
+    await seedAccounts(env.DB)
+    for (let i = 0; i < 130; i++) await basket(`bulk-${i}`, NOW - 9 * DAY)
+    expect(await autoClear(env.DB, 'h-home', NOW)).toEqual({ cleared: 130 })
+    const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM entries WHERE status = 'in_basket'").first<{ n: number }>()
+    expect(left!.n).toBe(0)
+  }, 60_000)
+})
+
+describe('autoClearQuietly', () => {
+  it('never throws, and leaves a log entry (no names or ids) when the clearing fails', async () => {
+    await seedAccounts(env.DB)
+    const broken = new Proxy(env.DB, { get: (target, prop) => prop === 'prepare'
+      ? (sql: string) => { if (sql.includes('last_autoclear_at')) throw new Error('boom'); return target.prepare(sql) }
+      : Reflect.get(target, prop).bind?.(target) ?? Reflect.get(target, prop) }) as D1Database
+    expect(await autoClearQuietly(broken, 'h-home', NOW)).toEqual({ cleared: 0 })
+    const logged = await env.DB.prepare("SELECT level, event, details FROM logs WHERE event = 'autoclear_failed'").all<{ level: string; event: string; details: string }>()
+    expect(logged.results).toHaveLength(1)
+    expect(logged.results[0].level).toBe('error')
+    expect(logged.results[0].details).not.toMatch(/h-home|boom/)
+  })
+})
+

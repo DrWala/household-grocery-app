@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { logQuietly } from '../../server/logs'
 import { applyOps, SyncBusy } from '../../server/sync/apply'
-import { autoClear } from '../../server/sync/autoclear'
+import { autoClearQuietly } from '../../server/sync/autoclear'
 import { getMinimumBuild } from '../../server/sync/config'
 import { changesSince } from '../../server/sync/pull'
 import { MAX_OPS_PER_SYNC, type SyncRequest, type SyncResponse } from '../../shared/sync/protocol'
@@ -48,7 +48,7 @@ sync.post('/api/sync', requireAuth, async (c) => {
 
   // Entries ticked more than 7 days ago are cleared as part of syncing (spec 6.1.8); a failure here never fails the sync.
   if (!blocked) {
-    try { if ((await autoClear(db, householdId, c.var.now)).cleared > 0) rev = (await db.prepare('SELECT rev FROM households WHERE id = ?').bind(householdId).first<{ rev: number }>())!.rev } catch { /* try again next sync */ }
+    if ((await autoClearQuietly(db, householdId, c.var.now)).cleared > 0) rev = (await db.prepare('SELECT rev FROM households WHERE id = ?').bind(householdId).first<{ rev: number }>())!.rev
   }
 
   const full = !blocked && (syncVersion !== household.sync_version || since > rev)
