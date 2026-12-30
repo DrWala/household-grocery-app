@@ -13,7 +13,7 @@ test('an item tagged for two places appears only on the list it was added to, on
   await openPlace(a.page, 'Alpha Malaysia')
   await a.page.getByRole('button', { name: 'I need something' }).click()
   await a.page.getByRole('searchbox', { name: 'Search items' }).fill('mlik')
-  await a.page.getByRole('button', { name: 'All items' }).click()
+  await a.page.getByRole('checkbox', { name: 'All items' }).check()
   await a.page.getByRole('button', { name: /Milk powder/ }).click()
   await a.page.getByLabel('Quantity for Milk powder').fill('2 tins')
   await a.page.getByRole('button', { name: 'Done' }).click()

@@ -38,7 +38,7 @@ describe('searching', () => {
   it('finds items with typos ("mlik" finds Milk powder)', async () => {
     const { ntuc } = await setup()
     view(ntuc)
-    fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'All items' }))
     search('mlik')
     expect(await screen.findByRole('button', { name: /Milk powder/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Atta flour/ })).toBeNull()
@@ -50,7 +50,7 @@ describe('searching', () => {
     expect(await screen.findByRole('button', { name: /Milk powder/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Atta flour/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'All items' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'All items' }))
     expect(await screen.findByRole('button', { name: /Atta flour/ })).toBeTruthy()
   })
 })
@@ -234,7 +234,7 @@ describe('choosing the shop within a place', () => {
   it('files a new entry under the chosen shop, even for an item whose usual shop is different', async () => {
     const { sg, avighna, rice } = await singapore()
     view(sg)
-    fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'All items' }))
     fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'Avighna' }))
     fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
     await screen.findByLabelText('Quantity for Rice')
@@ -350,3 +350,18 @@ describe('opened from the home screen', () => {
     expect((await screen.findByRole('button', { name: 'Singapore' })).getAttribute('aria-pressed')).toBe('true')
   })
 })
+
+describe('the All items box', () => {
+  it('sits beside the search box instead of taking a row of its own, and is off to begin with', async () => {
+    const { ntuc } = await setup()
+    view(ntuc)
+    const box = await screen.findByRole('checkbox', { name: 'All items' }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(box.closest('.search-row')).toBe(screen.getByRole('searchbox', { name: /search/i }).closest('.search-row'))
+    expect(screen.queryByRole('group', { name: 'Where to search' })).toBeNull()
+    fireEvent.click(box)
+    expect(box.checked).toBe(true)
+    expect(await screen.findByRole('button', { name: /^Atta flour/ })).toBeTruthy() // an item that is not at this place
+  })
+})
+

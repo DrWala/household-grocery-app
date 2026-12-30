@@ -35,7 +35,6 @@ export function Need({ placeId: given }: { placeId?: string }) {
   const shops = useShops(placeId ?? '')
   const [shopPick, setShopPick] = useState<{ place: string; shop: string } | null>(() => (given && hashQuery().get('shop') ? { place: given, shop: hashQuery().get('shop') as string } : null))
   const shop = shopPick && shopPick.place === placeId && shops.some((s) => s.id === shopPick.shop) ? shopPick.shop : ''
-  const shopName = nameOf(shops.find((s) => s.id === shop))
   const listPath = `place/${placeId}${shop ? `?shop=${shop}` : ''}` // back to the same list, still showing the shop
   const run = async (fn: () => Promise<unknown>) => {
     undo.clear() // any new action replaces the Undo strip
@@ -73,17 +72,16 @@ export function Need({ placeId: given }: { placeId?: string }) {
   return (
     <>
       {header}
-      <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => { undo.clear(); setQ(e.target.value) }} aria-label="Search items" />
+      <div className="search-row">
+        <input className="search" type="search" autoFocus placeholder="Search, e.g. milk powder" value={q} onChange={(e) => { undo.clear(); setQ(e.target.value) }} aria-label="Search items" />
+        <label className="all-items"><input type="checkbox" checked={scope === 'all'} onChange={(e) => { undo.clear(); setScope(e.target.checked ? 'all' : 'place') }} /> All items</label>
+      </div>
       {placeId && shops.length > 0 && (
         <div className="seg" role="group" aria-label="Add under which shop">
           <button className={!shop ? 'on' : ''} aria-pressed={!shop} onClick={() => { undo.clear(); setShopPick(null) }}>Any shop</button>
           {shops.map((s) => <button key={s.id} className={s.id === shop ? 'on' : ''} aria-pressed={s.id === shop} onClick={() => { undo.clear(); setShopPick({ place: placeId, shop: s.id }) }}>{nameOf(s)}</button>)}
         </div>
       )}
-      <div className="seg" role="group" aria-label="Where to search">
-        <button className={scope === 'place' ? 'on' : ''} onClick={() => { undo.clear(); setScope('place') }}>Items at {shopName || nameOf(place)}</button>
-        <button className={scope === 'all' ? 'on' : ''} onClick={() => { undo.clear(); setScope('all') }}>All items</button>
-      </div>
       {!searching && <PlanBrowse placeId={placeId} shopId={shop} focusItem={focusItem} />}
       {searching && matches.map((i) => {
         const here = open.find((e) => e.item_id === i.id && e.place_id === placeId && e.status === 'to_buy')
