@@ -91,19 +91,15 @@ describe('finishing a shop', () => {
     expect(await statusOf(entries[6])).toBe('in_basket')
   })
 
-  it('removes or moves the unbought ones as chosen, and keeps the rest', async () => {
+  it('offers no per-item choices: everything not bought simply stays on the list', async () => {
     const { place, entries } = await tenOnNtuc()
-    const india = await addPlace(ctx(), 'India')
     await tick(ctx(), entries[0])
     wrap(<Finish placeId={place} />)
     await screen.findByRole('button', { name: 'Clear 1 bought item' })
-    fireEvent.change(await screen.findByLabelText('What to do with Item 1'), { target: { value: 'remove' } })
-    fireEvent.change(screen.getByLabelText('What to do with Item 2'), { target: { value: india } })
+    expect(screen.queryByLabelText(/What to do with/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Clear 1 bought item' }))
     await waitFor(async () => expect(await statusOf(entries[0])).toBe('cleared'))
-    expect(await statusOf(entries[1])).toBe('removed')
-    expect(await db.entries.get(entries[2])).toMatchObject({ status: 'to_buy', place_id: india })
-    expect(await db.entries.get(entries[3])).toMatchObject({ status: 'to_buy', place_id: place })
+    for (const id of entries.slice(1)) expect(await db.entries.get(id)).toMatchObject({ status: 'to_buy', place_id: place })
   })
 
   it('says so when nothing was ticked', async () => {
@@ -165,27 +161,29 @@ describe('finish header', () => {
 })
 
 describe('unticking on the finish screen', () => {
-  it('moves an item you un-select into Not bought, and confirming puts it back on the list', async () => {
+  it('keeps an item you un-select where it is, marked as staying on the list, and confirming puts it back', async () => {
     const { place, entries } = await tenOnNtuc()
     for (const id of entries.slice(0, 3)) await tick(ctx(), id)
     wrap(<Finish placeId={place} />)
     fireEvent.click(await screen.findByRole('checkbox', { name: /Item 2/ }))
-    expect(await screen.findByText('Not bought (8)')).toBeTruthy()
-    expect(screen.getByLabelText('What to do with Item 2')).toBeTruthy()
+    expect(checkbox('Item 2').checked).toBe(false)
+    expect(await screen.findByText('Stays on the list')).toBeTruthy()
+    expect(screen.getByText('Not bought (7)')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Clear 2 bought items' }))
     await waitFor(async () => expect((await db.entries.get(entries[2]))!.status).toBe('to_buy'))
     expect(await statusOf(entries[0])).toBe('cleared')
     expect((await db.ticks.toArray()).filter((t) => t.entry_id === entries[2] && t.unticked_at === null)).toHaveLength(0)
   })
 
-  it('lets it be marked as bought again from the Not bought group', async () => {
+  it('lets it be ticked again before confirming', async () => {
     const { place, entries } = await tenOnNtuc()
     await tick(ctx(), entries[0])
     wrap(<Finish placeId={place} />)
     fireEvent.click(await screen.findByRole('checkbox', { name: /Item 0/ }))
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Mark Item 0 as bought' }))
+    expect(await screen.findByRole('button', { name: 'Clear 0 bought items' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: /Item 0/ }))
     expect(await screen.findByRole('button', { name: 'Clear 1 bought item' })).toBeTruthy()
-    expect(screen.getByText('Not bought (9)')).toBeTruthy()
+    expect(screen.queryByText('Stays on the list')).toBeNull()
   })
 
   it('keeps other people\'s ticks in their own group when they are left out', async () => {
@@ -195,20 +193,6 @@ describe('unticking on the finish screen', () => {
     await screen.findByText(/Ticked by other people/)
     expect(screen.getByText('Not bought (9)')).toBeTruthy()
     expect(checkbox('Item 0').checked).toBe(false)
-  })
-})
-
-describe('the Mark as bought box in Not bought', () => {
-  it('is part of a whole row you can tap, not a bare small checkbox', async () => {
-    const { place, entries } = await tenOnNtuc()
-    await tick(ctx(), entries[0])
-    wrap(<Finish placeId={place} />)
-    fireEvent.click(await screen.findByRole('checkbox', { name: /Item 0/ }))
-    const box = await screen.findByRole('checkbox', { name: 'Mark Item 0 as bought' })
-    const row = box.closest('label')
-    expect(row).not.toBeNull()
-    expect(row!.textContent).toContain('Item 0')
-    expect(row!.classList.contains('check-row')).toBe(true)
   })
 })
 
