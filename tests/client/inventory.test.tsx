@@ -581,3 +581,45 @@ describe('sheet and form styling for phones', () => {
   })
 })
 
+describe('a new category typed but not added', () => {
+  const typeNew = async (sheet: HTMLElement, text: string) => {
+    fireEvent.change(within(sheet).getByLabelText('Category'), { target: { value: '__new__' } })
+    fireEvent.change(await within(sheet).findByLabelText('New category name'), { target: { value: text } })
+  }
+  it('is created and used when the item is saved', async () => {
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Laundry soap' } })
+    await typeNew(sheet, 'Cleaning')
+    fireEvent.click(within(sheet).getByRole('button', { name: /^save$/i }))
+    await waitFor(async () => expect(await db.items.count()).toBe(1))
+    const cat = (await db.categories.toArray()).find((c) => c.name === 'Cleaning')
+    expect(cat).toBeTruthy()
+    expect((await db.items.toArray())[0].category_id).toBe(cat!.id)
+  })
+
+  it('is also used by Save and add another, and the next item starts from it', async () => {
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Soap' } })
+    await typeNew(sheet, 'Cleaning')
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save and add another' }))
+    await waitFor(async () => expect(await db.items.count()).toBe(1))
+    const cat = (await db.categories.toArray()).find((c) => c.name === 'Cleaning')!
+    expect((await db.items.toArray())[0].category_id).toBe(cat.id)
+    expect((within(sheet).getByLabelText('Category') as HTMLSelectElement).value).toBe(cat.id)
+    expect((await db.categories.toArray()).filter((c) => c.name === 'Cleaning')).toHaveLength(1)
+  })
+
+  it('Enter in the box adds the category', async () => {
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add item' }))
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    await typeNew(sheet, 'Cleaning')
+    fireEvent.keyDown(within(sheet).getByLabelText('New category name'), { key: 'Enter' })
+    await waitFor(async () => expect((await db.categories.toArray()).map((c) => c.name)).toEqual(['Cleaning']))
+  })
+})
+

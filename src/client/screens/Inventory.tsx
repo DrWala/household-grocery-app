@@ -112,8 +112,17 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
   const links = places.flatMap((p) => ['', ...shops.filter((s) => s.place_id === p.id).map((s) => s.id)].map((shopId) => ({ placeId: p.id, shopId })))
 
   const ticked = links.filter((l) => isOn(l.placeId, l.shopId))
-  const remember = () => onRemember({ name: '', categoryId: categoryValue, chosen: Object.fromEntries(ticked.map((l) => [keyOf(l.placeId, l.shopId), true])) })
-  const createItem = () => addItem(ctx, { name: nameValue, categoryId: categoryValue, note: noteValue, sources: ticked.map((l) => ({ placeId: l.placeId, shopId: l.shopId || null })) })
+  const remember = (categoryId: string | null) => onRemember({ name: '', categoryId, chosen: Object.fromEntries(ticked.map((l) => [keyOf(l.placeId, l.shopId), true])) })
+  // A category typed into "New category…" but never added is created now, so what was typed is never lost.
+  const resolveCategory = async (): Promise<string | null> => {
+    if (newCategory !== null && newCategory.trim()) {
+      const cid = await addCategory(ctx, newCategory)
+      setCategory(cid); setNewCategory(null)
+      return cid
+    }
+    return categoryValue
+  }
+  const createItem = (categoryId: string | null) => addItem(ctx, { name: nameValue, categoryId, note: noteValue, sources: ticked.map((l) => ({ placeId: l.placeId, shopId: l.shopId || null })) })
 
   // Save, keep the sheet open and start the next item from the same places, shops and category.
   const busy = useRef(false)
@@ -121,8 +130,9 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
   const saveAndAddAnother = () => once(async () => {
     try {
       const added = nameValue.trim()
-      await createItem()
-      remember()
+      const cid = await resolveCategory()
+      await createItem(cid)
+      remember(cid)
       setNameText(''); setNoteText(''); setError(''); setJustAdded(added)
       nameBox.current?.focus()
     } catch (e) {
@@ -147,13 +157,15 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
   const save = () => once(async () => {
     try {
       if (!id) {
-        await createItem()
-        remember()
+        const cid = await resolveCategory()
+        await createItem(cid)
+        remember(cid)
       } else {
+        const cid = await resolveCategory()
         // Only what this person changed is sent, so someone else's edit to another field is never overwritten.
         const patch: { name?: string; categoryId?: string | null; note?: string } = {}
         if (nameValue !== name(existing!)) patch.name = nameValue
-        if (categoryValue !== ((existing!.category_id as string | null) ?? null)) patch.categoryId = categoryValue
+        if (cid !== ((existing!.category_id as string | null) ?? null)) patch.categoryId = cid
         if (noteValue !== ((existing!.note as string) ?? '')) patch.note = noteValue
         if (Object.keys(patch).length) await editItem(ctx, id, patch)
         for (const l of links) {
@@ -190,7 +202,7 @@ function ItemSheet({ id, defaults, onClose, onOpen, onRemember }: { id: string |
       </label>
       {newCategory !== null && (
         <div className="inline">
-          <input aria-label="New category name" placeholder="e.g. Chilled" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+          <input aria-label="New category name" placeholder="e.g. Chilled" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void makeCategory() } }} />
           <button className="btn small" onClick={() => void makeCategory()}>Add category</button>
         </div>
       )}
