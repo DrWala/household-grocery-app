@@ -359,6 +359,18 @@ describe('Remove from list', () => {
   })
 })
 
+describe('the drag handle is slim', () => {
+  const css = readFileSync('src/client/styles.css', 'utf8')
+  const width = (sel: string) => Number(css.match(new RegExp(`${sel}\\s*\\{[^}]*width:\\s*(\\d+)px`))?.[1] ?? 99)
+  it('takes under 8% of a 375px screen, and a hidden handle leaves exactly the same space so rows line up', () => {
+    expect(width('\\.handle')).toBeLessThanOrEqual(28)
+    expect(width('\\.handle-spacer')).toBe(width('\\.handle'))
+  })
+  it('is still a full-row-height target', () => {
+    expect(css.match(/\.handle\s*\{[^}]*\}/)?.[0]).toMatch(/min-height:\s*4[8-9]px|min-height:\s*[5-9]\d px|align-self:\s*stretch/)
+  })
+})
+
 describe('the swipe Remove button stays out of the way', () => {
   const css = readFileSync('src/client/styles.css', 'utf8')
   it('is hidden until a swipe, so it can never cover the Edit button', () => {
