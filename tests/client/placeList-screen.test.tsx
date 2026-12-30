@@ -285,6 +285,35 @@ describe('the Finish shopping button position', () => {
   })
 })
 
+describe('a list opened for one shop', () => {
+  async function two() {
+    const place = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), place, 'NTUC', ''); const avighna = await addShop(ctx(), place, 'Avighna', '')
+    const add = async (name: string, shop: string) => addEntry(ctx(), { itemId: await addItem(ctx(), { name, categoryId: null, note: '', sources: [{ placeId: place, shopId: shop }] }), placeId: place, shopId: shop, quantity: '' })
+    const milk = await add('Milk', ntuc); await add('Bread', ntuc); await add('Eggs', avighna)
+    return { place, ntuc, avighna, milk }
+  }
+  it('shows only that shop, counts only its things, and "Show all shops" brings the rest back', async () => {
+    const { place, ntuc, milk } = await two()
+    location.hash = `#/place/${place}?shop=${ntuc}`
+    await tick(ctx(), milk)
+    view(place)
+    expect(await screen.findByRole('button', { name: /^Milk/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Eggs/ })).toBeNull()
+    expect(screen.getByText('1 of 2 done')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show all shops' }))
+    expect(await screen.findByRole('button', { name: /^Eggs/ })).toBeTruthy()
+    expect(screen.getByText('1 of 3 done')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Show all shops' })).toBeNull()
+    expect(location.hash).toBe(`#/place/${place}`)
+  })
+  it('says which shop is showing', async () => {
+    const { place, ntuc } = await two()
+    location.hash = `#/place/${place}?shop=${ntuc}`
+    view(place)
+    expect(await screen.findByText(/Showing NTUC only/)).toBeTruthy()
+  })
+})
+
 describe('tapping outside a sheet', () => {
   it('does not throw away what was typed in the entry sheet', async () => {
     const { place } = await listOf(['Milk'])

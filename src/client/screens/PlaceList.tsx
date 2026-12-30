@@ -10,7 +10,7 @@ import { usePlaceList, type CategoryGroup, type EntryView, type ShopGroup } from
 import { ago } from '../format'
 import { usePolling } from '../sync/usePolling'
 import { Heading, Sheet, Top } from '../ui'
-import { go } from '../router'
+import { go, hashQuery } from '../router'
 
 type Where = { shopId: string | null; itemIds: string[] }
 
@@ -22,6 +22,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
   const list = usePlaceList(placeId)
   const [open, setOpen] = useState<{ view: EntryView; where: Where | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [shopOnly, setShopOnly] = useState<string | null>(() => hashQuery().get('shop')) // set when coming from a shop button on the Lists home
   const undo = useUndo()
   useWakeLock()
   usePolling()
@@ -33,7 +34,11 @@ export function PlaceList({ placeId }: { placeId: string }) {
   if (!list) return <Top title={(place?.name as string) ?? 'List'} backLabel="Lists" onBack={() => go('')} />
   if (!place) return <Top title="List not found" backLabel="Lists" onBack={() => go('')} />
 
-  const { toBuy, basket, progress } = list
+  const only = shopOnly && shops.some((s) => s.id === shopOnly) ? shopOnly : null
+  const toBuy = only ? list.toBuy.filter((g) => g.shopId === only) : list.toBuy
+  const basket = only ? list.basket.filter((e) => e.entry.shop_id === only) : list.basket
+  const progress = only ? { done: basket.length, total: basket.length + toBuy.reduce((n, g) => n + g.categories.reduce((m, cat) => m + cat.entries.length, 0), 0) } : list.progress
+  const showAll = () => { setShopOnly(null); history.replaceState(null, '', `#/place/${placeId}`) }
   const shopIds = toBuy.map((g) => g.shopId).filter((x): x is string => !!x)
   const itemIdsOf = (cat: CategoryGroup<EntryView>) => [...new Set(cat.entries.map((e) => e.item.id))]
 
@@ -75,6 +80,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
       <div className="actions">
         <button className="btn" onClick={() => go(`need/${placeId}`)}>I need something</button>
       </div>
+      {only && <p className="muted shop-only">Showing {shops.find((s) => s.id === only)?.name as string} only. <button className="btn small ghost" onClick={showAll}>Show all shops</button></p>}
       {error && <div className="notice" role="alert">{error}</div>}
       {progress.total === 0 && <p className="empty">Nothing on this list yet. Tap "I need something".</p>}
       {(() => {

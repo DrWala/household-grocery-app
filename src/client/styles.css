@@ -112,3 +112,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brand); }
 .app.no-tabs .bar { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .app.no-tabs main { padding-bottom: 110px; }
 .app.no-tabs .undo { bottom: calc(92px + env(safe-area-inset-bottom)); }
+.place-card { padding: 0; }
+.place-card > .row-btn { width: 100%; padding: 14px 16px; background: none; border: 0; text-align: left; display: flex; }
+.shop-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 14px; }
+.shop-only { margin: 4px 0 8px; }

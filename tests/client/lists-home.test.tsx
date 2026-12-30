@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { addEntry, finishShopping, tick } from '../../src/client/data/entries'
 import { addItem } from '../../src/client/data/items'
-import { addPlace } from '../../src/client/data/places'
+import { addPlace, addShop } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 import { Lists } from '../../src/client/screens/Lists'
 
@@ -65,3 +65,27 @@ describe('Lists home', () => {
     expect(location.hash).toBe('#/recent')
   })
 })
+
+describe('going straight into a shop', () => {
+  async function singapore() {
+    const sg = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), sg, 'NTUC', ''); const avighna = await addShop(ctx(), sg, 'Avighna', ''); await addShop(ctx(), sg, 'Wet Market', '')
+    const add = async (name: string, shop: string | null) => addEntry(ctx(), { itemId: await addItem(ctx(), { name, categoryId: null, note: '', sources: [{ placeId: sg, shopId: shop }] }), placeId: sg, shopId: shop, quantity: '' })
+    await add('Milk', ntuc); await add('Eggs', ntuc); await add('Rice', avighna); await add('Soap', null)
+    return { sg, ntuc, avighna }
+  }
+  it('shows a button with the count for each shop that has something waiting, and none for empty shops or places without shops', async () => {
+    await singapore(); await addPlace(ctx(), 'India')
+    wrap()
+    expect(await screen.findByRole('button', { name: 'NTUC · 2' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Avighna · 1' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Wet Market/ })).toBeNull()
+    expect(screen.getAllByRole('button', { name: /·/ }).filter((b) => /^(NTUC|Avighna|Wet|India)/.test(b.textContent ?? ''))).toHaveLength(2)
+  })
+  it('opens that place\'s list for that shop', async () => {
+    const { sg, ntuc } = await singapore()
+    wrap()
+    fireEvent.click(await screen.findByRole('button', { name: 'NTUC · 2' }))
+    expect(location.hash).toBe(`#/place/${sg}?shop=${ntuc}`)
+  })
+})
+
