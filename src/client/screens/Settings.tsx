@@ -53,6 +53,7 @@ function ShopBlock({ shop }: { shop: Row }) {
   const ctx = useDataCtx()
   const { error, attempt } = useAttempt()
   const [confirm, setConfirm] = useState(false)
+  const [refused, setRefused] = useState(false) // the last hide was refused: offer a way to the list
   const [noteOpen, setNoteOpen] = useState(false)
   const name = shop.name as string
   const note = (shop.note as string) ?? ''
@@ -63,8 +64,9 @@ function ShopBlock({ shop }: { shop: Row }) {
         {!note && !noteOpen && <button className="btn small ghost" onClick={() => setNoteOpen(true)}>Add note</button>}
         <button className="btn small ghost" aria-label={`Hide shop ${name}`} onClick={() => setConfirm(true)}>Hide</button>
       </div>
-      {confirm && <Confirm question={<>Hide {name}?</>} yes="Yes, hide it" onNo={() => setConfirm(false)} onYes={() => { setConfirm(false); void attempt(() => hideShop(ctx, shop.id)) }} />}
+      {confirm && <Confirm question={<>Hide {name}?</>} yes="Yes, hide it" onNo={() => setConfirm(false)} onYes={() => { setConfirm(false); void attempt(() => hideShop(ctx, shop.id)).then((ok) => setRefused(!ok)) }} />}
       {error && <p role="alert" className="error">{error}</p>}
+      {error && refused && <button className="btn small" onClick={() => go(`place/${shop.place_id as string}?shop=${shop.id}`)}>Open that list</button>}
       {(note || noteOpen) && (
         <label className="note-field"><span className="muted">Note</span>
           <CommitInput value={note} placeholder="Note, e.g. use the blue card" aria-label={`Note for shop ${name}`} autoFocus={noteOpen && !note}
@@ -81,6 +83,7 @@ function PlaceCard({ place }: { place: Row }) {
   const [shop, setShop] = useState('')
   const { error, attempt } = useAttempt()
   const [confirmHide, setConfirmHide] = useState(false)
+  const [refused, setRefused] = useState(false) // the last hide was refused: offer a way to the list
   const name = place.name as string
   const addShopNow = async () => { if (await attempt(() => addShop(ctx, place.id, shop, ''))) setShop('') }
   const visible = shops.filter((sh) => sh.hidden_at === null)
@@ -102,8 +105,9 @@ function PlaceCard({ place }: { place: Row }) {
         <button className="btn small" onClick={() => void addShopNow()}>Add shop</button>
       </div>
       {error && <p role="alert" className="error">{error}</p>}
+      {error && refused && <button className="btn small" onClick={() => go(`place/${place.id}`)}>Open that list</button>}
       {confirmHide
-        ? <Confirm question={<>Hide {name}?</>} yes="Yes, hide it" onNo={() => setConfirmHide(false)} onYes={() => { setConfirmHide(false); void attempt(() => hidePlace(ctx, place.id)) }} />
+        ? <Confirm question={<>Hide {name}?</>} yes="Yes, hide it" onNo={() => setConfirmHide(false)} onYes={() => { setConfirmHide(false); void attempt(() => hidePlace(ctx, place.id)).then((ok) => setRefused(!ok)) }} />
         : <button className="btn small ghost" aria-label={`Hide ${name}`} onClick={() => setConfirmHide(true)}>Hide this place</button>}
     </Collapsible>
   )

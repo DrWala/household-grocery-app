@@ -101,6 +101,31 @@ function groupBy<T extends { shopId: string | null; categoryId: string | null; o
   })
 }
 
+type MergeableGroup = { shopId: string | null; shopName: string; shopNote: string; showShopName: boolean; categories: Array<{ categoryId: string | null; name: string; showName: boolean }> }
+
+/**
+ * The single-shop view: that shop's group and the "Any shop" group become one group named for the shop, since what can
+ * be bought anywhere can be bought there too. Categories are merged (the shop's entries first), "Other" last.
+ */
+export function mergeAnyShop<T extends MergeableGroup>(groups: T[], shopId: string, key: 'entries' | 'items', shop: { name: string; note: string }): T[] {
+  const own = groups.find((g) => g.shopId === shopId)
+  const any = groups.find((g) => g.shopId === null)
+  const base = own ?? any
+  if (!base) return []
+  const cats = new Map<string, Record<string, unknown>>()
+  for (const g of [own, any]) {
+    for (const cat of g?.categories ?? []) {
+      const k = cat.categoryId ?? ''
+      const have = cats.get(k)
+      const mine = (cat as Record<string, unknown>)[key] as unknown[]
+      if (have) have[key] = [...(have[key] as unknown[]), ...mine]
+      else cats.set(k, { ...cat, [key]: [...mine] })
+    }
+  }
+  const categories = [...cats.entries()].sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : 0)).map(([, c]) => ({ ...c, showName: cats.size > 1 }))
+  return [{ ...base, shopId, shopName: shop.name, shopNote: shop.note, showShopName: true, categories } as T]
+}
+
 /** What the shopping screen shows for one place: still to buy (by shop and category), the basket, and progress. */
 export async function loadPlaceList(db: GroceryDb, householdId: string, placeId: string, names: Map<string, string>): Promise<PlaceListView> {
   const x = await load(db, householdId)
@@ -128,7 +153,8 @@ export async function loadPlanList(db: GroceryDb, householdId: string, placeId: 
     .filter((s) => s.place_id === placeId && x.items.get(s.item_id as string)?.hidden_at === null && x.items.has(s.item_id as string))
     .map((s) => {
       const item = x.items.get(s.item_id as string)!
-      const shopId = (s.shop_id as string) || null
+      // A link to a hidden or deleted shop counts as "Any shop": the item stays reachable, and adding it never fails.
+      const shopId = (s.shop_id as string) && x.shops.get(s.shop_id as string)?.hidden_at === null ? (s.shop_id as string) : null
       const other = open.find((e) => e.item_id === item.id && e.place_id !== placeId && e.status === 'to_buy')
       const last = cleared.filter((e) => e.item_id === item.id).sort((a, b) => Number(b.cleared_at) - Number(a.cleared_at))[0]
       const lastTick = last ? x.ticks.get(last.id)?.at(-1) : undefined

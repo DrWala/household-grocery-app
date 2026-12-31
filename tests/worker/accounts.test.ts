@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:test'
 import { describe, expect, it } from 'vitest'
 import {
-  addToHousehold, createHousehold, createPerson, issueNewPhoneCode, listDevices, removeFromHousehold,
+  addToHousehold, createHousehold, deleteHousehold, createPerson, issueNewPhoneCode, listDevices, removeFromHousehold,
   removePerson, renameHousehold, signOutEverywhere,
 } from '../../src/server/accounts'
 import { redeemInvite } from '../../src/server/invites'
@@ -170,3 +170,44 @@ describe('signOutEverywhere and listDevices', () => {
     expect(list).toEqual([expect.objectContaining({ person: 'Dad', deviceLabel: 'u-dad phone', build: 12, lastSeenAt: T0 })])
   })
 })
+
+describe('deleteHousehold', () => {
+  const ops = (h: string) => [
+    { id: `${h}-p`, v: 1 as const, table: 'places' as const, rowId: `${h}-place`, kind: 'upsert' as const, fields: { name: 'NTUC' }, ts: T0 },
+    { id: `${h}-i`, v: 1 as const, table: 'items' as const, rowId: `${h}-item`, kind: 'upsert' as const, fields: { name: 'Milk' }, ts: T0 },
+    { id: `${h}-e`, v: 1 as const, table: 'entries' as const, rowId: `${h}-entry`, kind: 'upsert' as const, fields: { item_id: `${h}-item`, place_id: `${h}-place`, shop_id: '', quantity: '', status: 'in_basket', added_by: 'u-sam' }, ts: T0 },
+    { id: `${h}-t`, v: 1 as const, table: 'ticks' as const, rowId: `${h}-tick`, kind: 'upsert' as const, fields: { entry_id: `${h}-entry`, user_id: 'u-sam', ticked_at: T0, unticked_at: null, bought_note: '' }, ts: T0 },
+  ]
+  const count = async (table: string, h: string) => (await db().prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE household_id = ?`).bind(h).first<{ n: number }>())!.n
+
+  it('removes the household and everything in it, and leaves other households alone', async () => {
+    const { applyOps } = await import('../../src/server/sync/apply')
+    const a = await createHousehold(db(), 'Beach house', T0); const b = await createHousehold(db(), 'Cabin', T0)
+    const sam = await createPerson(db(), { name: 'Sam', householdIds: [b.id], now: T0 }) // keeps u-sam out of it: a real user for the tick
+    for (const h of [a.id, b.id]) await applyOps(db(), { householdId: h, userId: sam.userId, ops: ops(h).map((o) => (o.table === 'ticks' ? { ...o, fields: { ...o.fields, user_id: sam.userId } } : o)), now: T0 })
+    expect(await count('entries', a.id)).toBe(1)
+    await deleteHousehold(db(), a.id, T0)
+    for (const t of ['places', 'items', 'entries', 'ticks', 'applied_operations']) expect(await count(t, a.id)).toBe(0)
+    expect(await db().prepare('SELECT 1 FROM households WHERE id = ?').bind(a.id).first()).toBeNull()
+    for (const t of ['places', 'items', 'entries', 'ticks']) expect(await count(t, b.id)).toBe(1)
+  })
+  it('refuses while someone belongs to it', async () => {
+    const h = await createHousehold(db(), 'Beach house', T0)
+    const p = await createPerson(db(), { name: 'Sam', householdIds: [h.id], now: T0 })
+    await addToHousehold(db(), p.userId, h.id, T0)
+    await expect(deleteHousehold(db(), h.id, T0)).rejects.toThrow(/people/i)
+    expect(await db().prepare('SELECT 1 FROM households WHERE id = ?').bind(h.id).first()).not.toBeNull()
+  })
+  it('cancels an unused invite that named only it, and only drops it from an invite that named others too', async () => {
+    const h = await createHousehold(db(), 'Beach house', T0); const other = await createHousehold(db(), 'Cabin', T0)
+    const solo = await createPerson(db(), { name: 'Kim', householdIds: [h.id], now: T0 })
+    const both = await createPerson(db(), { name: 'Lee', householdIds: [h.id, other.id], now: T0 })
+    await deleteHousehold(db(), h.id, T0)
+    const row = (id: string) => db().prepare('SELECT cancelled_at, household_ids FROM invites WHERE id = ?').bind(id).first<{ cancelled_at: number | null; household_ids: string }>()
+    expect((await row(solo.invite.id))!.cancelled_at).toBe(T0)
+    const kept = (await row(both.invite.id))!
+    expect(kept.cancelled_at).toBeNull()
+    expect(JSON.parse(kept.household_ids)).toEqual([other.id])
+  })
+})
+

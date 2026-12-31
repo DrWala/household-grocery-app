@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import {
-  addToHousehold, createHousehold, createPerson, issueNewPhoneCode, listDevices, removeFromHousehold,
+  addToHousehold, createHousehold, createPerson, deleteHousehold, issueNewPhoneCode, listDevices, removeFromHousehold,
   removePerson, renameHousehold, signOutEverywhere,
 } from '../src/server/accounts'
 import { serverNow, setClockOffset } from '../src/server/clock'
@@ -29,6 +29,7 @@ export function createAdminApp(db: D1Database, opts: { appUrl: string }) {
     const link = `${opts.appUrl}/join#${code}`
     return page(title, `<div class="card"><p>For <b>${esc(person)}</b>. Shown once: only a hash is stored.</p>
 <p class="code">${esc(code)}</p><p>Link: <a href="${esc(link)}">${esc(link)}</a></p>
+<p><a class="btn" href="${esc(`https://wa.me/?text=${encodeURIComponent(`Hi ${person}, here is your link to join our household grocery lists: ${link}`)}`)}" target="_blank" rel="noopener">Share via WhatsApp</a></p>
 <p>${qrSvg(link)}</p><p class="muted">Expires ${esc(when(expiresAt))}. Single use.</p></div><p><a href="/people">Back to people</a></p>`)
   }
 
@@ -38,7 +39,10 @@ export function createAdminApp(db: D1Database, opts: { appUrl: string }) {
   // Households
   app.get('/households', async (c) => {
     const rows = (await listHouseholds(db)).map((h) => `<tr><td>${esc(h.name)}</td><td>${h.members}</td><td>
-<form class="inline" method="post" action="/households/${esc(h.id)}/rename"><input name="name" value="${esc(h.name)}" required> <button>Rename</button></form></td></tr>`).join('')
+<form class="inline" method="post" action="/households/${esc(h.id)}/rename"><input name="name" value="${esc(h.name)}" required> <button>Rename</button></form>
+${h.members === 0
+    ? `<form class="inline" method="post" action="/households/${esc(h.id)}/delete"><input name="confirm" placeholder="Type its name to delete" required> <button>Delete household</button></form>`
+    : '<span class="muted">Remove its people to delete it</span>'}</td></tr>`).join('')
     return c.html(page('Households', `<table><tr><th>Name</th><th>People</th><th></th></tr>${rows}</table>
 <form method="post" action="/households"><input name="name" placeholder="New household name" required> <button>Create household</button></form>`))
   })
@@ -47,13 +51,23 @@ export function createAdminApp(db: D1Database, opts: { appUrl: string }) {
     await createHousehold(db, String(f.name ?? '').trim(), await serverNow(db))
     return c.redirect('/households', 303)
   })
+  app.post('/households/:id/delete', async (c) => {
+    const id = c.req.param('id')
+    const name = (await db.prepare('SELECT name FROM households WHERE id = ?').bind(id).first<{ name: string }>())?.name
+    const typed = String((await c.req.parseBody()).confirm ?? '').trim()
+    const stop = (message: string) => c.html(page('Cannot delete', `<p>${esc(message)}</p><p><a href="/households">Back</a></p>`), 400)
+    if (name === undefined) return stop('That household does not exist.')
+    if (typed !== name) return stop(`Not deleted: the name you typed does not match "${name}".`)
+    try { await deleteHousehold(db, id, await serverNow(db)) } catch (e) { return stop(e instanceof Error ? e.message : 'Could not delete it.') }
+    return c.redirect('/households', 303)
+  })
   app.post('/households/:id/rename', async (c) => {
     await renameHousehold(db, c.req.param('id'), String((await c.req.parseBody()).name ?? '').trim())
     return c.redirect('/households', 303)
   })
 
   // People
-  app.get('/people', async (c) => {
+  const peoplePage = async (notice = '', typedName = ''): Promise<string> => {
     const hs = await listHouseholds(db)
     const people = (await listPeople(db)).filter((p) => !p.removedAt)
     const rows = people.map((p) => {
@@ -64,15 +78,18 @@ ${others.length ? `<form class="add-to" method="post" action="/people/${esc(p.id
 <form class="inline" method="post" action="/people/${esc(p.id)}/sign-out"><button>Sign out everywhere</button></form>
 <form class="inline" method="post" action="/people/${esc(p.id)}/remove" onsubmit="return confirm('Remove ${esc(p.name)} and sign them out?')"><button>Remove person</button></form></td></tr>`
     }).join('')
-    const boxes = hs.map((h) => `<label><input type="checkbox" name="households" value="${esc(h.id)}"> ${esc(h.name)}</label>`).join(' ')
-    return c.html(page('People', `<table><tr><th>Name</th><th>Households</th><th>Actions</th></tr>${rows}</table>
-<div class="card"><h2>Invite a new person</h2><form method="post" action="/people"><input name="name" placeholder="Name" required><p>${boxes}</p><button>Create invite</button></form></div>`))
-  })
+    const only = hs.length === 1 // one household: no need to make anyone tick it
+    const boxes = hs.map((h) => `<label><input type="checkbox" name="households" value="${esc(h.id)}"${only ? ' checked' : ''}> ${esc(h.name)}</label>`).join(' ')
+    return page('People', `${notice ? `<p class="notice" role="alert">${esc(notice)}</p>` : ''}<table><tr><th>Name</th><th>Households</th><th>Actions</th></tr>${rows}</table>
+<div class="card"><h2>Invite a new person</h2><form method="post" action="/people"><input name="name" placeholder="Name" value="${esc(typedName)}" required><p>${boxes}</p><button>Create invite</button></form></div>`)
+  }
+  app.get('/people', async (c) => c.html(await peoplePage()))
   app.post('/people', async (c) => {
     const f = await c.req.parseBody({ all: true })
     const ids = ([] as unknown[]).concat(f.households ?? []).map(String)
     const name = String(f.name ?? '').trim()
-    if (!name || ids.length === 0) return c.html(page('Cannot create', '<p>Enter a name and choose at least one household.</p><p><a href="/people">Back</a></p>'), 400)
+    if (!name) return c.html(await peoplePage('Enter a name.', name), 400)
+    if (ids.length === 0) return c.html(await peoplePage('Choose at least one household for them to join.', name), 400)
     const { invite } = await createPerson(db, { name, householdIds: ids, now: await serverNow(db) })
     return c.html(inviteView('Invite created', name, invite.code, invite.expiresAt))
   })

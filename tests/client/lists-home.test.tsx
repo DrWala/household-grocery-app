@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { addEntry, finishShopping, tick } from '../../src/client/data/entries'
 import { addItem } from '../../src/client/data/items'
-import { addPlace } from '../../src/client/data/places'
+import { addPlace, addShop } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 import { Lists } from '../../src/client/screens/Lists'
 
@@ -53,15 +53,68 @@ describe('Lists home', () => {
     expect(screen.queryByText(/no separate shops/i)).toBeNull()
   })
 
-  it('opens a place\'s list, offers "I need something" and Recently bought, and no longer says lists are coming', async () => {
+  it('opens a place\'s list, offers "Plan shopping list" and Recently bought, and no longer says lists are coming', async () => {
     const ntuc = await addPlace(ctx(), 'NTUC')
     wrap()
     expect(screen.queryByText(/arrive in the next phase/i)).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: /NTUC/ }))
     expect(location.hash).toBe(`#/place/${ntuc}`)
-    fireEvent.click(screen.getByRole('button', { name: 'I need something' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Plan shopping list' }))
     expect(location.hash).toBe('#/need')
     fireEvent.click(screen.getByRole('button', { name: 'Recently bought' }))
     expect(location.hash).toBe('#/recent')
   })
 })
+
+describe('going straight into a shop', () => {
+  async function singapore() {
+    const sg = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), sg, 'NTUC', ''); const avighna = await addShop(ctx(), sg, 'Avighna', ''); await addShop(ctx(), sg, 'Wet Market', '')
+    const add = async (name: string, shop: string | null) => addEntry(ctx(), { itemId: await addItem(ctx(), { name, categoryId: null, note: '', sources: [{ placeId: sg, shopId: shop }] }), placeId: sg, shopId: shop, quantity: '' })
+    await add('Milk', ntuc); await add('Eggs', ntuc); await add('Rice', avighna); await add('Soap', null)
+    return { sg, ntuc, avighna }
+  }
+  it('shows a button with the count for each shop that has something waiting, and none for empty shops or places without shops', async () => {
+    await singapore(); await addPlace(ctx(), 'India')
+    wrap()
+    expect(await screen.findByRole('button', { name: 'NTUC · 2' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Avighna · 1' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Wet Market/ })).toBeNull()
+    expect(screen.getAllByRole('button', { name: /·/ }).filter((b) => /^(NTUC|Avighna|Wet|India)/.test(b.textContent ?? ''))).toHaveLength(2)
+  })
+  it('opens that place\'s list for that shop', async () => {
+    const { sg, ntuc } = await singapore()
+    wrap()
+    fireEvent.click(await screen.findByRole('button', { name: 'NTUC · 2' }))
+    expect(location.hash).toBe(`#/place/${sg}?shop=${ntuc}`)
+  })
+})
+
+describe('which household', () => {
+  const two = (active: string): Session => ({ ...session(), households: [{ id: 'h1', name: 'Our home' }, { id: 'h2', name: 'Weekend flat' }], activeHouseholdId: active })
+  it('is named under the title for a person in more than one household, since the sync bar no longer says', async () => {
+    render(<SessionContext.Provider value={two('h1')}><Lists /></SessionContext.Provider>)
+    expect(await screen.findByText('Our home')).toBeTruthy()
+  })
+  it('is not shown for a person with only one', async () => {
+    wrap()
+    await screen.findByRole('heading', { name: 'Shopping lists' })
+    expect(screen.queryByText('Our home')).toBeNull()
+  })
+})
+
+describe('thumb reach', () => {
+  it('pins Plan shopping list and Recently bought in a bar at the bottom', async () => {
+    wrap()
+    const plan = await screen.findByRole('button', { name: 'Plan shopping list' })
+    expect(plan.closest('.bar')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Recently bought' }).closest('.bar')).not.toBeNull()
+  })
+  it('puts the tab bar at the top, stuck there while the page scrolls', () => {
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const rule = css.match(/\.tabs\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(rule).toMatch(/position:\s*sticky/)
+    expect(rule).toMatch(/top:\s*0/)
+    expect(rule).not.toMatch(/(^|[\s;{])bottom:/)
+  })
+})
+

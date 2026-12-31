@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createAdminApp } from '../../admin/app'
 import { qrMatrix } from '../../admin/qr'
 import { call } from './helpers'
+import { createHousehold } from '../../src/server/accounts'
 import { seedAccounts } from '../../src/server/seed'
 import { createSession } from '../../src/server/sessions'
 import { memberOf, T0 } from './fixtures'
@@ -57,6 +58,17 @@ describe('households and people', () => {
     expect(await (await get('/households')).text()).toContain('Cabin')
   })
 
+  it('offers a Share via WhatsApp link whose message holds the join link, and nothing else secret', async () => {
+    await seedAccounts(env.DB)
+    const html = await (await post('/people', { name: 'Robin', households: ['h-home'] })).text()
+    const code = codeIn(html)
+    const href = html.match(/href="(https:\/\/wa\.me\/\?text=[^"]+)"/)![1].replaceAll('&amp;', '&')
+    expect(html).toContain('Share via WhatsApp')
+    const text = new URL(href).searchParams.get('text')!
+    expect(text).toContain(`${APP_URL}/join#${code}`)
+    expect(text).toContain('Robin')
+  })
+
   it('creates a person and shows a code and QR that join the chosen households', async () => {
     await seedAccounts(env.DB)
     const res = await post('/people', { name: 'Robin', households: ['h-home', 'h-flat'] })
@@ -71,9 +83,18 @@ describe('households and people', () => {
     expect(await memberOf(user.id)).toEqual(['h-flat', 'h-home'])
   })
 
-  it('refuses to create a person with no household chosen', async () => {
+  it('refuses to create a person with no household chosen, on the People page itself with the name kept and a clear message', async () => {
     await seedAccounts(env.DB)
-    expect((await post('/people', { name: 'Robin' })).status).toBe(400)
+    const res = await post('/people', { name: 'Robin' })
+    expect(res.status).toBe(400)
+    const html = await res.text()
+    expect(html).toContain('Choose at least one household')
+    expect(html).toContain('value="Robin"')
+    expect(html).toContain('Create invite') // the form is still there to fix and resubmit
+  })
+  it('ticks the household for you when there is only one', async () => {
+    await createHousehold(env.DB, 'Only home', T0)
+    expect(await (await get('/people')).text()).toMatch(/type="checkbox" name="households" value="[^"]+" checked/)
   })
 
   it('removes a person and signs them out', async () => {
@@ -108,6 +129,34 @@ describe('households and people', () => {
     await seedAccounts(env.DB)
     const html = await (await post('/people/u-sam/new-phone', {})).text()
     expect((await joinWith(codeIn(html))).status).toBe(200)
+  })
+})
+
+describe('deleting a household', () => {
+  it('offers delete only for a household with nobody in it', async () => {
+    await seedAccounts(env.DB)
+    const empty = await createHousehold(env.DB, 'Empty nest', T0)
+    const html = await (await get('/households')).text()
+    expect(html).toContain(`/households/${empty.id}/delete`)
+    const homeId = await householdId('Our home')
+    expect(html).not.toContain(`/households/${homeId}/delete`)
+  })
+  it('needs the name typed exactly, then removes it', async () => {
+    const h = await createHousehold(env.DB, 'Empty nest', T0)
+    const wrong = await post(`/households/${h.id}/delete`, { confirm: 'empty' })
+    expect(wrong.status).toBe(400)
+    expect(await env.DB.prepare('SELECT 1 FROM households WHERE id = ?').bind(h.id).first()).not.toBeNull()
+    const ok = await post(`/households/${h.id}/delete`, { confirm: 'Empty nest' })
+    expect(ok.status).toBe(303)
+    expect(await env.DB.prepare('SELECT 1 FROM households WHERE id = ?').bind(h.id).first()).toBeNull()
+  })
+  it('refuses, with a readable message, when it still has people', async () => {
+    await seedAccounts(env.DB)
+    const homeId = await householdId('Our home')
+    const res = await post(`/households/${homeId}/delete`, { confirm: 'Our home' })
+    expect(res.status).toBe(400)
+    expect(await res.text()).toMatch(/still has people/i)
+    expect(await env.DB.prepare('SELECT 1 FROM households WHERE id = ?').bind(homeId).first()).not.toBeNull()
   })
 })
 

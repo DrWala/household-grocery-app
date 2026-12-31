@@ -7,7 +7,11 @@ describe('which screens show the bottom tab bar', () => {
     expect(showsTabs(['need'])).toBe(false)
     expect(showsTabs(['place', 'p1', 'finish'])).toBe(false)
   })
-  it('keeps it everywhere else', () => {
-    for (const p of [[], ['place', 'p1'], ['inventory'], ['settings'], ['recent'], ['diagnostics']]) expect(showsTabs(p)).toBe(true)
+  it('hides it on every screen below the three main ones, which have their own Back button', () => {
+    for (const p of [['place', 'p1'], ['recent'], ['diagnostics']]) expect(showsTabs(p)).toBe(false)
+    expect(showsTabs(['inventory'], true)).toBe(false) // the new-item form opened from a list
+  })
+  it('keeps it on Lists, Inventory and Settings', () => {
+    for (const p of [[], ['inventory'], ['settings']]) expect(showsTabs(p)).toBe(true)
   })
 })

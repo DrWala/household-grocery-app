@@ -90,7 +90,9 @@ export async function restoreEntry(c: DataCtx, id: string): Promise<void> {
   if (!live(e, c) || e.status !== 'removed') return
   const again = (await c.db.entries.where('household_id').equals(c.householdId).toArray())
     .some((x) => x.deleted_at === null && x.status === 'to_buy' && x.item_id === e.item_id && x.place_id === e.place_id)
-  if (!again) await send(c, [upsert('entries', id, { status: 'to_buy' })])
+  // Something that was already ticked goes back into the basket, not under To buy, where it could be ticked twice.
+  const ticked = (await validTicks(c, id)).length > 0
+  if (!again) await send(c, [upsert('entries', id, { status: ticked ? 'in_basket' : 'to_buy' })])
 }
 
 const validTicks = async (c: DataCtx, entryId: string) =>
@@ -192,7 +194,9 @@ export async function finishShopping(c: DataCtx, plan: FinishPlan): Promise<{ cl
 export async function putBack(c: DataCtx, entryId: string): Promise<string> {
   const entry = await c.db.entries.get(entryId)
   if (!live(entry, c)) throw new ValidationError('That entry is not there any more.')
-  return addEntry(c, { itemId: entry.item_id as string, placeId: entry.place_id as string, shopId: (entry.shop_id as string) || null, quantity: entry.quantity as string, note: entry.note as string })
+  const shop = entry.shop_id ? await c.db.shops.get(entry.shop_id as string) : undefined
+  const shopStillThere = !!shop && live(shop, c) && !shop.hidden_at // a shop hidden since then: file it under Any shop rather than fail
+  return addEntry(c, { itemId: entry.item_id as string, placeId: entry.place_id as string, shopId: shopStillThere ? (entry.shop_id as string) : null, quantity: entry.quantity as string, note: entry.note as string })
 }
 
 /** Moves an open entry to another place or shop, linking the item there if needed. */

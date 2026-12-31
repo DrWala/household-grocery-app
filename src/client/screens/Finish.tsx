@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
 import { finishShopping } from '../data/entries'
-import { useDataCtx, usePlaces } from '../data/hooks'
+import { useDataCtx, usePlaces, useShops } from '../data/hooks'
 import { ValidationError } from '../data/ops'
 import { usePlaceList, type EntryView } from '../data/placeList'
 import { ago } from '../format'
-import { go } from '../router'
+import { go, hashQuery, replace } from '../router'
 import { Top } from '../ui'
 
 /**
@@ -14,6 +14,7 @@ import { Top } from '../ui'
 export function Finish({ placeId }: { placeId: string }) {
   const c = useDataCtx()
   const places = usePlaces()
+  const hasShops = useShops(placeId).length > 0
   const list = usePlaceList(placeId)
   const [picked, setPicked] = useState<Set<string> | null>(null) // null until the person changes something
   // The ticks that were in the basket when this screen opened. A tick that arrives later (say from your other phone) is not part of these choices and is left alone.
@@ -37,6 +38,9 @@ export function Finish({ placeId }: { placeId: string }) {
   const leftOut = mine.filter((e) => known.has(e.entry.id) && !selected.has(e.entry.id))
   const goBack = leftOut.filter((e) => !alsoTicked(e)) // the ones that really return to the list
 
+  const shopFilter = hashQuery().get('shop')
+  const listPath = `place/${placeId}${shopFilter ? `?shop=${shopFilter}` : ''}` // back to the list as it was, shop view and all
+
   const confirm = async () => {
     try {
       await finishShopping(c, {
@@ -45,7 +49,7 @@ export function Finish({ placeId }: { placeId: string }) {
         remove: [],
         move: [],
       })
-      go(`place/${placeId}`)
+      replace(listPath)
     } catch (e) { if (e instanceof ValidationError) setError(e.message); else throw e }
   }
 
@@ -62,7 +66,7 @@ export function Finish({ placeId }: { placeId: string }) {
 
   return (
     <>
-      <Top title="Finish shopping" sub={place.name as string} backLabel="Back" onBack={() => go(`place/${placeId}`)} />
+      <Top title="Finish shopping" sub={hasShops ? `${place.name as string} · all shops` : (place.name as string)} backLabel="Back" onBack={() => replace(listPath)} />
       {error && <div className="notice" role="alert">{error}</div>}
       <h3 className="shop-h">Bought</h3>
       <h4 className="cat-h">Your ticks</h4>
@@ -82,7 +86,7 @@ export function Finish({ placeId }: { placeId: string }) {
       ))}
       {unbought.length > 0 && <p className="muted">These stay on the list.</p>}
       <div className="bar">
-        <button className="btn primary big" onClick={() => void (chosen.length || leftOut.length ? confirm() : go(`place/${placeId}`))}>{chosen.length ? `Clear ${chosen.length} bought ${chosen.length === 1 ? 'item' : 'items'}` : goBack.length ? `Put ${goBack.length} back on the list` : 'Done'}</button>
+        <button className="btn primary big" onClick={() => void (chosen.length || leftOut.length ? confirm() : replace(listPath))}>{chosen.length ? `Clear ${chosen.length} bought ${chosen.length === 1 ? 'item' : 'items'}` : goBack.length ? `Put ${goBack.length} back on the list` : 'Done'}</button>
       </div>
       <p className="muted">Cleared items stay in the inventory and appear under Recently bought. Anything ticked and not finished clears itself after 7 days.</p>
     </>

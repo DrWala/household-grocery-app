@@ -13,17 +13,17 @@
 body { margin: 0; }
 button, input, select { font: inherit; color: inherit; }
 .app { max-width: 560px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; }
-main { padding: 12px 16px 150px; flex: 1; }
+main { padding: 12px 16px 110px; flex: 1; }
 .demo-banner { background: #fff3cd; color: #5a4300; font-size: 14px; padding: 6px 12px; text-align: center; }
 .status { font-size: 14px; color: var(--muted); padding: 6px 16px 0; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--ok); margin-right: 4px; }
 h1 { font-size: 26px; margin: 0; } h2 { font-size: 22px; margin: 0; }
 .muted { color: var(--muted); font-size: 15px; } .block { display: block; }
 .grow { flex: 1; min-width: 0; display: block; }
-.top { display: flex; align-items: center; gap: 10px; margin: 8px 0 12px; }
+.top { display: flex; align-items: center; gap: 10px; margin: 8px 0 12px; padding-right: 36px; } /* room for the corner sync dot */
 .top-title { flex: 1; }
 .btn { min-height: 48px; padding: 0 16px; border-radius: var(--r); border: 2px solid var(--line); background: var(--card); cursor: pointer; font-weight: 600; }
-.btn.small { min-height: 48px; padding: 0 12px; font-size: 16px; }
+.btn.small { min-height: 48px; padding: 0 12px; font-size: 16px; white-space: nowrap; }
 .btn.ghost { border-color: transparent; background: none; }
 .btn.primary { background: var(--brand); color: var(--brand-text); border-color: var(--brand); }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
@@ -35,7 +35,7 @@ h1 { font-size: 26px; margin: 0; } h2 { font-size: 22px; margin: 0; }
 .row-btn { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; min-height: 64px; cursor: pointer; }
 .count { text-align: center; font-size: 26px; font-weight: 700; line-height: 1; } .count small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
 .count.ok { color: var(--ok); }
-.actions { display: flex; gap: 8px; margin: 8px 0 12px; } .actions .btn { flex: 1; padding: 0 8px; }
+.actions { display: flex; gap: 8px; } .actions .btn { flex: 1; padding: 0 8px; }
 .progress { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; } .progress i { display: block; height: 100%; background: var(--brand); }
 .shop-h { font-size: 20px; margin: 22px 0 6px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
 .shop-note { font-size: 15px; font-weight: 400; color: var(--warn); }
@@ -60,9 +60,10 @@ label { display: block; font-weight: 600; margin: 12px 0 0; font-size: 16px; } l
 .notice { background: var(--soft); border-radius: var(--r); padding: 10px 12px; margin: 10px 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .choose.on { border-color: var(--brand); } .choose { padding: 4px 10px; }
 .empty { color: var(--muted); text-align: center; padding: 24px 0; }
-.bar { position: fixed; left: 0; right: 0; bottom: 64px; padding: 10px 16px; max-width: 560px; margin: 0 auto; background: linear-gradient(transparent, var(--bg) 30%); }
-.tabs { position: fixed; bottom: 0; left: 0; right: 0; max-width: 560px; margin: 0 auto; display: flex; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-.tabs button { flex: 1; min-height: 64px; border: 0; background: none; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--muted); } .tabs .on { color: var(--brand); box-shadow: inset 0 3px 0 var(--brand); }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); max-width: 560px; margin: 0 auto; background: linear-gradient(transparent, var(--bg) 30%); }
+/* Pinned at the top (under the sync dot's corner), so the bottom of the screen stays free for each screen's own bar */
+.tabs { position: sticky; top: 0; z-index: 5; display: flex; padding-right: 44px; background: var(--card); border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
+.tabs button { flex: 1; min-height: 44px; border: 0; background: none; font-size: 15px; font-weight: 600; cursor: pointer; color: var(--muted); } .tabs .on { color: var(--brand); box-shadow: inset 0 -3px 0 var(--brand); }
 .scrim { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
 .sheet { background: var(--bg); width: 100%; max-width: 560px; max-height: 100dvh; overflow: auto; overscroll-behavior: contain; border-radius: 20px 20px 0 0; padding: 16px 16px 0; display: flex; flex-direction: column; gap: 4px; }
 .sheet > .btn { margin-top: 10px; } .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -75,19 +76,23 @@ label { display: block; font-weight: 600; margin: 12px 0 0; font-size: 16px; } l
 .status { display: flex; align-items: center; gap: 4px; } .status .refresh { margin-left: auto; min-height: 44px; }
 
 /* Phase 3: reordering and hidden items */
-.handle { flex: none; width: 48px; min-height: 48px; border: 0; background: none; font-size: 24px; color: var(--muted); cursor: grab; touch-action: none; }
+.handle { flex: none; width: 24px; min-height: 48px; padding: 0; border: 0; background: none; font-size: 20px; color: var(--muted); cursor: grab; touch-action: none; }
 .entry.hidden-item .name { color: var(--muted); font-style: italic; }
 .cat-h, .shop-h { align-items: center; }
 .sortable-dragging { opacity: .6; background: var(--soft); }
 .saved { color: var(--ok); font-weight: 600; margin-left: 8px; }
 .shop-block { border-top: 1px solid var(--line); padding: 8px 0; display: flex; flex-direction: column; gap: 6px; }
-.shop-block .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.shop-block .row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+/* A long shop name gets a line to itself (and wraps there); Rename, Add note and Hide sit together below it. */
+.shop-block .inline-rename { display: contents; }
+.shop-block .inline-rename b { flex: 1 1 100%; overflow-wrap: anywhere; }
+.shop-block .inline-rename .inline { flex: 1 1 100%; }
 .confirm { background: var(--soft); border-radius: var(--r); padding: 10px 12px; margin: 8px 0; display: flex; flex-direction: column; gap: 8px; }
 .confirm-actions { display: flex; gap: 8px; }
 .head-row { display: flex; align-items: center; gap: 4px; } .head-row > h3, .head-row > h4 { flex: 1; margin-top: 8px; margin-bottom: 4px; }
 .cat-block, .shop-section { background: var(--bg); }
 .count.block { text-align: left; font-size: 16px; font-weight: 600; line-height: 1.3; color: var(--ok); }
-.handle-spacer { flex: none; width: 48px; }
+.handle-spacer { flex: none; width: 24px; }
 
 .chip-group { margin: 6px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .chip-place { font-weight: 700; min-width: 84px; font-size: 15px; }
@@ -102,13 +107,31 @@ label { display: block; font-weight: 600; margin: 12px 0 0; font-size: 16px; } l
 .sheet-actions > .btn.primary { flex: 2; }
 .added-note { min-height: 1.4em; margin: 2px 0; }
 input[type=checkbox], input[type=radio] { accent-color: var(--brand); }
-.undo { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 5; max-width: 536px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--text, #222); color: var(--bg, #fff); padding: 10px 14px; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+.undo { position: fixed; left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 5; max-width: 536px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--text, #222); color: var(--bg, #fff); padding: 10px 14px; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
 .undo .btn { background: var(--bg); color: var(--text, #222); }
+.undo.above-bar { bottom: calc(92px + env(safe-area-inset-bottom)); } /* over the Finish bar, not on it */
 .check-row.off .name { color: var(--muted); }
 .check-row.plain { min-height: 44px; }
 .collapse-head { all: unset; box-sizing: border-box; display: flex; width: 100%; align-items: center; gap: 12px; min-height: 52px; cursor: pointer; }
 .collapse-head:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .collapse-body { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
-.app.no-tabs .bar { bottom: 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
-.app.no-tabs main { padding-bottom: 110px; }
-.app.no-tabs .undo { bottom: calc(92px + env(safe-area-inset-bottom)); }
+.place-card { padding: 0; }
+.place-card > .row-btn { width: 100%; padding: 14px 16px; background: none; border: 0; text-align: left; display: flex; }
+.shop-chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 14px; }
+.shop-chips .chip { min-height: 44px; display: inline-flex; align-items: center; }
+.shop-only { margin: 4px 0 8px; }
+.search-row { display: flex; align-items: center; gap: 10px; }
+.search-row .search { flex: 1; min-width: 0; }
+.all-items { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 15px; min-height: 44px; }
+.all-items input[type=checkbox] { width: 26px; height: 26px; min-height: 0; padding: 0; margin: 0; flex: none; }
+.seg.compact { margin: 6px 0; } .seg.compact button { min-height: 40px; }
+.search-row .search { margin: 6px 0; }
+.pickers { display: flex; gap: 8px; margin: 6px 0; } .pickers select { flex: 1; min-width: 0; min-height: 42px; font-weight: 600; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.sync-dot { position: fixed; top: env(safe-area-inset-top); right: 0; z-index: 6; width: 44px; height: 44px; display: grid; place-items: center; background: none; border: 0; cursor: pointer; }
+.sync-dot .dot { margin: 0; }
+.sync-count { position: absolute; top: 4px; right: 2px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--text, #222); color: var(--bg, #fff); font-size: 11px; line-height: 16px; text-align: center; }
+.swipe { position: relative; overflow-x: clip; } .swipe.moving { overflow: hidden; } /* clipping only while swiping, so a row being dragged to reorder is never cut off */
+.swipe-body { position: relative; background: var(--bg); touch-action: pan-y; }
+.swipe-remove { position: absolute; top: 0; right: 0; bottom: 0; width: 96px; border: 0; background: var(--danger); color: #fff; font-weight: 700; font-size: 16px; cursor: pointer; }
+.swipe:not(.moving) .swipe-remove { visibility: hidden; }

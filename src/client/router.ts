@@ -15,4 +15,6 @@ export function useHash(): string[] {
 export const hashQuery = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
 
 export const go = (path: string) => { location.hash = '/' + path }
+/** Like go, but replaces the current screen in the browser history, for "Done" and "Back" buttons so the browser's own Back does not walk through them again. */
+export const replace = (path: string) => { location.replace('#/' + path) }
 export const back = () => history.back()

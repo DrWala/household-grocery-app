@@ -42,8 +42,14 @@ export async function signedInProfile(request: APIRequestContext, name: string) 
   return { dir, ctx, page }
 }
 
+/** The tab bar shows only on the three main screens, so from a screen below them go to the home screen first (as the Back buttons do). */
 export async function openTab(page: Page, tab: 'Lists' | 'Inventory' | 'Settings') {
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: tab }).click()
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  if (!(await nav.isVisible())) {
+    await page.evaluate(() => { location.hash = '#/' })
+    await nav.waitFor()
+  }
+  await nav.getByRole('button', { name: tab }).click()
 }
 
 export async function addPlace(page: Page, name: string) {
@@ -73,18 +79,20 @@ export async function openPlace(page: Page, placeName: string) {
 export async function refreshUntil(page: Page, check: () => Promise<void>) {
   await expect(async () => {
     await page.getByRole('button', { name: /refresh/i }).click()
-    await check()
+    // Actions have no time limit by default, so a check waiting for something that has not arrived yet would never come back to refresh again.
+    page.setDefaultTimeout(3000)
+    try { await check() } finally { page.setDefaultTimeout(0) }
   }).toPass({ timeout: 20_000 })
 }
 
 /** Creates a brand-new item straight onto a place's list from "I need something". */
 export async function createOnList(page: Page, placeName: string, itemName: string, quantity = '') {
   await openPlace(page, placeName)
-  await page.getByRole('button', { name: 'I need something' }).click()
+  await page.getByRole('button', { name: 'Add to list' }).click()
   await page.getByRole('searchbox', { name: 'Search items' }).fill(itemName)
   await page.getByRole('button', { name: new RegExp(`Create "${itemName}"`) }).click()
   await page.getByRole('dialog', { name: /new item/i }).getByRole('button', { name: /^Save and add to .* list$/ }).click()
-  await page.getByRole('heading', { name: 'I need something' }).waitFor()
+  await page.getByRole('heading', { name: 'Add to list' }).waitFor()
   const box = page.getByLabel(`Quantity for ${itemName}`)
   await box.waitFor()
   if (quantity) await box.fill(quantity)

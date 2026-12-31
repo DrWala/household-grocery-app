@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { useWakeLock } from '../../src/client/components/WakeLock'
@@ -275,6 +275,103 @@ describe('the Finish shopping button', () => {
   })
 })
 
+describe('the Finish shopping button position', () => {
+  it('is pinned in the bottom bar, so it stays in reach on a long list; "I need something" stays at the top', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    const finish = await screen.findByRole('button', { name: 'Finish shopping' })
+    expect(finish.closest('.bar')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Add to list' }).closest('.bar')).toBeNull()
+  })
+})
+
+describe('a list opened for one shop', () => {
+  async function two() {
+    const place = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), place, 'NTUC', ''); const avighna = await addShop(ctx(), place, 'Avighna', '')
+    const add = async (name: string, shop: string) => addEntry(ctx(), { itemId: await addItem(ctx(), { name, categoryId: null, note: '', sources: [{ placeId: place, shopId: shop }] }), placeId: place, shopId: shop, quantity: '' })
+    const milk = await add('Milk', ntuc); await add('Bread', ntuc); await add('Eggs', avighna)
+    return { place, ntuc, avighna, milk }
+  }
+  const shopBox = async () => {
+    const box = (await screen.findByRole('combobox', { name: 'Shop' })) as HTMLSelectElement
+    await waitFor(() => expect(box.options.length).toBeGreaterThan(1))
+    return box
+  }
+  const choose = (box: HTMLElement, name: string) => fireEvent.change(box, { target: { value: within(box).getByRole('option', { name }).getAttribute('value') } })
+  const shown = (box: HTMLElement) => (box as HTMLSelectElement).selectedOptions[0]?.textContent
+
+  it('opens showing only that shop and counts only its things', async () => {
+    const { place, ntuc, milk } = await two()
+    location.hash = `#/place/${place}?shop=${ntuc}`
+    await tick(ctx(), milk)
+    view(place)
+    expect(await screen.findByRole('button', { name: /^Milk/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Eggs/ })).toBeNull()
+    expect(screen.getByText('1 of 2 done')).toBeTruthy()
+    expect(shown(await shopBox())).toBe('NTUC')
+  })
+  it('the Shop picker moves between all shops and any one shop, and keeps the address in step', async () => {
+    const { place, avighna } = await two()
+    view(place)
+    expect(shown(await shopBox())).toBe('All shops')
+    expect(await screen.findByRole('button', { name: /^Eggs/ })).toBeTruthy()
+    choose(await shopBox(), 'NTUC')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Eggs/ })).toBeNull())
+    expect(screen.getByRole('button', { name: /^Milk/ })).toBeTruthy()
+    choose(await shopBox(), 'Avighna')
+    expect(await screen.findByRole('button', { name: /^Eggs/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Milk/ })).toBeNull()
+    expect(location.hash).toBe(`#/place/${place}?shop=${avighna}`)
+    choose(await shopBox(), 'All shops')
+    expect(await screen.findByRole('button', { name: /^Milk/ })).toBeTruthy()
+    expect(location.hash).toBe(`#/place/${place}`)
+  })
+  it('in a single-shop view, Any-shop entries sit with that shop, with no separate heading and no drag handles; All shops brings the headings and handles back', async () => {
+    const { place, ntuc } = await two()
+    await addEntry(ctx(), { itemId: await addItem(ctx(), { name: 'Sugar', categoryId: null, note: '', sources: [{ placeId: place, shopId: null }] }), placeId: place, shopId: null, quantity: '' })
+    location.hash = `#/place/${place}?shop=${ntuc}`
+    view(place)
+    expect(await screen.findByRole('button', { name: /^Sugar/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Milk/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Eggs/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Any shop' })).toBeNull()
+    expect(screen.getByText('0 of 3 done')).toBeTruthy()
+    expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ })).toHaveLength(0)
+    choose(await shopBox(), 'All shops')
+    expect(await screen.findByRole('heading', { name: 'Any shop' })).toBeTruthy()
+    expect(screen.queryAllByRole('button', { name: /^Drag to reorder/ }).length).toBeGreaterThan(0)
+  })
+  it('Finish shopping carries the shop with it', async () => {
+    const { place, ntuc } = await two()
+    location.hash = `#/place/${place}?shop=${ntuc}`
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish shopping' }))
+    expect(location.hash).toBe(`#/place/${place}/finish?shop=${ntuc}`)
+  })
+  it('Back to Lists replaces the screen instead of adding history', async () => {
+    const { place } = await two()
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    const before = history.length
+    fireEvent.click(screen.getByRole('button', { name: /^← Lists$/ }))
+    expect(location.hash).toBe('#/')
+    expect(history.length).toBe(before)
+  })
+  it('has no Shop picker for a place without shops', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    await screen.findByRole('button', { name: /^Milk/ })
+    expect(screen.queryByRole('combobox', { name: 'Shop' })).toBeNull()
+  })
+  it('"I need something" carries the shop with it', async () => {
+    const { place, ntuc } = await two()
+    location.hash = `#/place/${place}?shop=${ntuc}`
+    view(place)
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to list' }))
+    expect(location.hash).toBe(`#/need/${place}?shop=${ntuc}`)
+  })
+})
+
 describe('tapping outside a sheet', () => {
   it('does not throw away what was typed in the entry sheet', async () => {
     const { place } = await listOf(['Milk'])
@@ -310,6 +407,123 @@ describe('Remove from list', () => {
     await waitFor(async () => expect((await db.entries.toArray())[0].status).toBe('removed'))
     fireEvent.click(within(strip).getByRole('button', { name: 'Undo' }))
     await waitFor(async () => expect((await db.entries.toArray())[0]).toMatchObject({ status: 'to_buy', quantity: '2 packs' }))
+  })
+})
+
+describe('the drag handle is slim', () => {
+  const css = readFileSync('src/client/styles.css', 'utf8')
+  const width = (sel: string) => Number(css.match(new RegExp(`${sel}\\s*\\{[^}]*width:\\s*(\\d+)px`))?.[1] ?? 99)
+  it('takes under 8% of a 375px screen, and a hidden handle leaves exactly the same space so rows line up', () => {
+    expect(width('\\.handle')).toBeLessThanOrEqual(28)
+    expect(width('\\.handle-spacer')).toBe(width('\\.handle'))
+  })
+  it('is still a full-row-height target', () => {
+    expect(css.match(/\.handle\s*\{[^}]*\}/)?.[0]).toMatch(/min-height:\s*4[8-9]px|min-height:\s*[5-9]\d px|align-self:\s*stretch/)
+  })
+})
+
+describe('touch targets and the corner dot', () => {
+  const css = readFileSync('src/client/styles.css', 'utf8')
+  it('shop shortcut buttons and the All items label are at least 44px tall', () => {
+    expect(css.match(/\.shop-chips \.chip\s*\{[^}]*\}/)?.[0]).toMatch(/min-height:\s*44px/)
+    expect(css.match(/\.all-items\s*\{[^}]*\}/)?.[0]).toMatch(/min-height:\s*44px/)
+  })
+  it('the page header leaves room for the sync dot, so a button at the top right is never covered', () => {
+    expect(css.match(/\.top\s*\{[^}]*\}/)?.[0]).toMatch(/padding-right:\s*(2[8-9]|[3-9]\d)px/)
+  })
+  it('the Undo strip has a place above the Finish bar', () => {
+    expect(css.match(/\.undo\.above-bar\s*\{[^}]*\}/)?.[0]).toMatch(/bottom:\s*calc\((9\d|[1-9]\d\d)px/)
+  })
+})
+
+describe('the swipe Remove button stays out of the way', () => {
+  const css = readFileSync('src/client/styles.css', 'utf8')
+  it('is hidden until a swipe, so it can never cover the Edit button', () => {
+    expect(css).toMatch(/\.swipe:not\(\.moving\)\s+\.swipe-remove\s*\{[^}]*visibility:\s*hidden/)
+  })
+  it('keeps the row above the button and never makes the page scroll sideways', () => {
+    expect(css).toMatch(/\.swipe-body\s*\{[^}]*position:\s*relative/)
+    expect(css.match(/\.swipe-body\s*\{[^}]*\}/)?.[0]).not.toMatch(/z-index/) // a z-index here would paint list rows over the fixed tab bar and Finish bar
+    expect(css).toMatch(/\.swipe\s*\{[^}]*overflow-x:\s*clip/)
+  })
+})
+
+describe('swiping an entry to remove it', () => {
+  const swipe = (el: HTMLElement, dx: number, dy = 0) => {
+    fireEvent.touchStart(el, { touches: [{ clientX: 300, clientY: 100 }] })
+    fireEvent.touchMove(el, { touches: [{ clientX: 300 + dx, clientY: 100 + dy }] })
+    fireEvent.touchEnd(el, { changedTouches: [{ clientX: 300 + dx, clientY: 100 + dy }] })
+  }
+  const removeBtn = (name: string) => screen.queryByRole('button', { name: `Remove ${name} from list` })
+
+  it('shows nothing extra until swiped; a swipe left reveals Remove, and tapping it removes with Undo', async () => {
+    const { place } = await listOf(['Milk', 'Bread'])
+    view(place)
+    const milk = await screen.findByRole('button', { name: /^Milk/ })
+    expect(removeBtn('Milk')).toBeNull()
+    swipe(milk, -120)
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Milk from list' }))
+    const strip = await screen.findByRole('status', { name: 'Removed' })
+    expect(strip.textContent).toMatch(/Removed Milk/)
+    await waitFor(async () => expect((await db.entries.toArray()).find((e) => e.status === 'removed')).toBeTruthy())
+    fireEvent.click(within(strip).getByRole('button', { name: 'Undo' }))
+    await waitFor(async () => expect((await db.entries.toArray()).filter((e) => e.status === 'to_buy')).toHaveLength(2))
+  })
+  it('ignores a short swipe and an up-and-down scroll, and a plain tap still ticks', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    const milk = await screen.findByRole('button', { name: /^Milk/ })
+    swipe(milk, -20)
+    swipe(milk, -120, 200) // mostly vertical: the person is scrolling
+    expect(removeBtn('Milk')).toBeNull()
+    fireEvent.click(milk)
+    await screen.findByText(/ticked by Sam/i)
+  })
+  it('only clips the row while swiping, so dragging to reorder is never cut off', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    const milk = await screen.findByRole('button', { name: /^Milk/ })
+    const wrap = milk.closest('.swipe') as HTMLElement
+    expect(wrap.classList.contains('moving')).toBe(false)
+    swipe(milk, -120)
+    await waitFor(() => expect(wrap.classList.contains('moving')).toBe(true))
+  })
+  it('while open, the first tap on the row only closes it, and does not tick', async () => {
+    const { place } = await listOf(['Milk'])
+    view(place)
+    const milk = await screen.findByRole('button', { name: /^Milk/ })
+    swipe(milk, -120)
+    await screen.findByRole('button', { name: 'Remove Milk from list' })
+    fireEvent.click(milk)
+    await waitFor(() => expect(removeBtn('Milk')).toBeNull())
+    expect((await db.entries.toArray())[0].status).toBe('to_buy')
+    fireEvent.click(milk) // now a normal tap
+    await screen.findByText(/ticked by Sam/i)
+  })
+  it('the Undo strip sits above the Finish bar and goes away when the person does something else', async () => {
+    const { place } = await listOf(['Milk', 'Bread'])
+    view(place)
+    swipe(await screen.findByRole('button', { name: /^Milk/ }), -120)
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Milk from list' }))
+    const strip = await screen.findByRole('status', { name: 'Removed' })
+    expect(strip.classList.contains('above-bar')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: /^Bread/ }))
+    await waitFor(() => expect(screen.queryByRole('status', { name: 'Removed' })).toBeNull())
+  })
+  it('does not offer it for something already in the basket', async () => {
+    const { place, entries } = await listOf(['Milk'])
+    await tick(ctx(), entries[0])
+    view(place)
+    swipe(await screen.findByRole('button', { name: /^Milk/ }), -120)
+    expect(removeBtn('Milk')).toBeNull()
+  })
+  it('closes again when the person taps elsewhere', async () => {
+    const { place } = await listOf(['Milk', 'Bread'])
+    view(place)
+    swipe(await screen.findByRole('button', { name: /^Milk/ }), -120)
+    await screen.findByRole('button', { name: 'Remove Milk from list' })
+    fireEvent.touchStart(await screen.findByRole('button', { name: /^Bread/ }), { touches: [{ clientX: 100, clientY: 300 }] })
+    await waitFor(() => expect(removeBtn('Milk')).toBeNull())
   })
 })
 

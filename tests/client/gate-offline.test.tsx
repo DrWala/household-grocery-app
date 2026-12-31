@@ -5,7 +5,7 @@ import { useSession } from '../../src/client/auth/session'
 import { GroceryDb } from '../../src/client/db/db'
 import { mutate } from '../../src/client/db/mutate'
 import { PullToRefresh } from '../../src/client/PullToRefresh'
-import { SyncStatusView } from '../../src/client/SyncStatus'
+import { householdLabel, SyncStatusView } from '../../src/client/SyncStatus'
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const stubFetch = (impl: (url: string, init?: RequestInit) => Response | Promise<Response>) => vi.stubGlobal('fetch', vi.fn(async (url: string | URL, init?: RequestInit) => impl(String(url), init)))
@@ -105,6 +105,15 @@ describe('Gate refresh', () => {
 describe('SyncStatusView', () => {
   const view = (status: Partial<Parameters<typeof SyncStatusView>[0]['status']>) =>
     render(<SyncStatusView status={{ state: 'synced', waiting: 0, lastSync: null, lastError: null, ...status }} onRefresh={() => {}} />)
+  it('shows a small count on the corner dot while changes are waiting, and none when nothing is', () => {
+    view({ state: 'syncing', waiting: 3 })
+    expect(screen.getByLabelText(/Syncing…, 3 changes waiting/)).toBeTruthy()
+    expect(screen.getByText('3').className).toContain('sync-count')
+  })
+  it('has no count on the dot when nothing is waiting', () => {
+    view({ state: 'synced', waiting: 0 })
+    expect(document.querySelector('.sync-count')).toBeNull()
+  })
 
   it.each([
     [{ state: 'synced' as const }, /^Synced$/],
@@ -122,6 +131,24 @@ describe('SyncStatusView', () => {
   it('links a problem to the diagnostics screen', () => {
     view({ state: 'error' })
     expect(screen.getByRole('link', { name: /tap for details/i }).getAttribute('href')).toBe('#/diagnostics')
+  })
+
+  it('takes no row while all is well: a small dot you can tap to refresh', () => {
+    const onRefresh = vi.fn()
+    const { container } = render(<SyncStatusView status={{ state: 'synced', waiting: 0, lastSync: null, lastError: null }} onRefresh={onRefresh} />)
+    expect(container.querySelector('.status')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }))
+    expect(onRefresh).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Synced')).toBeTruthy() // still there for screen readers
+  })
+  it.each(['offline', 'error', 'update_required', 'signed_out'] as const)('shows the full bar with words when %s', (state) => {
+    const { container } = render(<SyncStatusView status={{ state, waiting: 2, lastSync: null, lastError: null }} onRefresh={() => {}} />)
+    expect(container.querySelector('.status')).not.toBeNull()
+  })
+  it('shows the household name only for someone in more than one household', () => {
+    const hs = [{ id: 'a', name: 'Our home' }, { id: 'b', name: 'Weekend flat' }]
+    expect(householdLabel(hs, 'a')).toBe('Our home')
+    expect(householdLabel([hs[0]], 'a')).toBeUndefined()
   })
 
   it('has a Refresh button', () => {

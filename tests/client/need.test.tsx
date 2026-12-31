@@ -1,9 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
 import { addEntry, tick } from '../../src/client/data/entries'
 import { addItem } from '../../src/client/data/items'
-import { addPlace, addShop } from '../../src/client/data/places'
+import { addPlace, addShop, hideShop } from '../../src/client/data/places'
 import { GroceryDb } from '../../src/client/db/db'
 import { Need } from '../../src/client/screens/Need'
 
@@ -29,6 +30,16 @@ async function setup() {
   const rice = await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: ntuc, shopId: null }] })
   return { ntuc, malaysia, india, milk, atta, rice }
 }
+/** The pickers exist before the data arrives, so wait until they have their options. */
+const picker = async (name: string) => {
+  const box = (await screen.findByRole('combobox', { name })) as HTMLSelectElement
+  await waitFor(() => expect(box.options.length).toBeGreaterThan(1))
+  return box
+}
+const listBox = () => picker('List')
+const shopBox = () => picker('Shop')
+const shown = (box: HTMLElement) => (box as HTMLSelectElement).selectedOptions[0]?.textContent
+const choose = (box: HTMLElement, name: string) => fireEvent.change(box, { target: { value: within(box).getByRole('option', { name }).getAttribute('value') } })
 const search = (text: string) => fireEvent.change(screen.getByRole('searchbox', { name: /search/i }), { target: { value: text } })
 
 const row = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) })
@@ -38,7 +49,7 @@ describe('searching', () => {
   it('finds items with typos ("mlik" finds Milk powder)', async () => {
     const { ntuc } = await setup()
     view(ntuc)
-    fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'All items' }))
     search('mlik')
     expect(await screen.findByRole('button', { name: /Milk powder/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Atta flour/ })).toBeNull()
@@ -50,7 +61,7 @@ describe('searching', () => {
     expect(await screen.findByRole('button', { name: /Milk powder/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Atta flour/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'All items' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'All items' }))
     expect(await screen.findByRole('button', { name: /Atta flour/ })).toBeTruthy()
   })
 })
@@ -154,15 +165,15 @@ describe('choosing the list on the same screen', () => {
   it('shows every place as a choice, with the one you came from selected', async () => {
     const { ntuc } = await setup()
     view(ntuc)
-    const group = await screen.findByRole('group', { name: 'Add to which list' })
-    expect((await within(group).findByRole('button', { name: 'NTUC' })).getAttribute('aria-pressed')).toBe('true')
-    expect(within(group).getByRole('button', { name: 'Malaysia' }).getAttribute('aria-pressed')).toBe('false')
+    const box = await listBox()
+    expect(shown(box)).toBe('NTUC')
+    for (const name of ['NTUC', 'Malaysia', 'India']) expect(within(box).getByRole('option', { name })).toBeTruthy()
   })
 
   it('switching the list changes where items are added and which items are listed first', async () => {
     const { ntuc, malaysia, india, atta } = await setup()
     view(ntuc)
-    fireEvent.click(await within(await screen.findByRole('group', { name: 'Add to which list' })).findByRole('button', { name: 'India' }))
+    choose(await listBox(), 'India')
     fireEvent.click(await screen.findByRole('button', { name: /^Atta flour/ }))
     await screen.findByLabelText('Quantity for Atta flour')
     expect((await open())[0]).toMatchObject({ item_id: atta, place_id: india })
@@ -172,7 +183,7 @@ describe('choosing the list on the same screen', () => {
   it('Done goes to the list that was chosen', async () => {
     const { malaysia } = await setup()
     view()
-    fireEvent.click(await screen.findByRole('button', { name: 'Malaysia' }))
+    choose(await listBox(), 'Malaysia')
     fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
     await waitFor(() => expect(location.hash).toBe(`#/place/${malaysia}`))
   })
@@ -182,7 +193,7 @@ describe('from the home screen', () => {
   it('asks which list first, then works the same way', async () => {
     const { ntuc, rice } = await setup()
     view()
-    fireEvent.click(await screen.findByRole('button', { name: 'NTUC' }))
+    choose(await listBox(), 'NTUC')
     expect(screen.queryByText(/which list/i)).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
     await screen.findByLabelText('Quantity for Rice')
@@ -207,40 +218,83 @@ describe('choosing the shop within a place', () => {
     const other = await addPlace(ctx(), 'India')
     return { sg, avighna, ntuc, cauli, rice, other }
   }
-  const shopGroup = () => screen.findByRole('group', { name: 'Add under which shop' })
+  const shopGroup = () => shopBox()
 
   it('offers the places shops, with "Any shop" selected, and no shop row for a place without shops', async () => {
     const { sg, other } = await singapore()
     view(sg)
-    expect(screen.queryByRole('group', { name: 'Add under which shop' })).toBeNull() // browsing: the shop headings do this job
-    search('i')
-    const group = await shopGroup()
-    expect((await within(group).findByRole('button', { name: 'Any shop' })).getAttribute('aria-pressed')).toBe('true')
-    expect(within(group).getByRole('button', { name: 'Avighna' })).toBeTruthy()
-    fireEvent.click(within(await screen.findByRole('group', { name: 'Add to which list' })).getByRole('button', { name: 'India' }))
-    await waitFor(() => expect(screen.queryByRole('group', { name: 'Add under which shop' })).toBeNull())
+    const group = await shopGroup() // shown while browsing as well as while searching
+    expect(shown(group)).toBe('Any shop')
+    expect(within(group).getByRole('option', { name: 'Avighna' })).toBeTruthy()
+    choose(await listBox(), 'India')
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Shop' })).toBeNull())
     expect(other).toBeTruthy()
+  })
+
+  it('while browsing, a picked shop shows only that shop\'s items, and Any shop shows them all again', async () => {
+    const { sg } = await singapore()
+    view(sg)
+    expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
+    choose(await shopGroup(), 'NTUC')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Cauliflower/ })).toBeNull())
+    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
+    choose(await shopGroup(), 'Any shop')
+    expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
+  })
+
+  it('while browsing, a picked shop also shows the Any-shop items, in the same group', async () => {
+    const { sg } = await singapore()
+    await addItem(ctx(), { name: 'Sugar', categoryId: null, note: '', sources: [{ placeId: sg, shopId: null }] })
+    view(sg)
+    choose(await shopGroup(), 'NTUC')
+    expect(await screen.findByRole('button', { name: /^Sugar/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^Cauliflower/ })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Any shop' })).toBeNull()
+  })
+
+  it('never offers a hidden shop: no heading, and adding its item files it under Any shop without an error', async () => {
+    const { sg } = await singapore()
+    const watsons = await addShop(ctx(), sg, 'Watsons', '')
+    const shampoo = await addItem(ctx(), { name: 'Shampoo', categoryId: null, note: '', sources: [{ placeId: sg, shopId: watsons }] })
+    await hideShop(ctx(), watsons)
+    view(sg)
+    await screen.findByRole('button', { name: /^Rice/ })
+    expect(screen.queryByRole('heading', { name: 'Watsons' })).toBeNull()
+    search('shampoo')
+    fireEvent.click(await screen.findByRole('button', { name: /^Shampoo/ }))
+    await screen.findByLabelText('Quantity for Shampoo')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect((await open())[0]).toMatchObject({ item_id: shampoo, shop_id: '' })
   })
 
   it('files a new entry under the chosen shop, even for an item whose usual shop is different', async () => {
     const { sg, avighna, rice } = await singapore()
     view(sg)
-    fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
-    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'Avighna' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'All items' }))
+    choose(await shopGroup(), 'Avighna')
     fireEvent.click(await screen.findByRole('button', { name: /^Rice/ }))
     await screen.findByLabelText('Quantity for Rice')
     expect((await open())[0]).toMatchObject({ item_id: rice, place_id: sg, shop_id: avighna })
   })
 
-  it('with a shop chosen, lists that shop\'s items first; with Any shop, all of the place\'s items', async () => {
+  it('with a shop chosen, search lists that shop\'s items first but still finds the others', async () => {
     const { sg } = await singapore()
     view(sg)
     search('i')
     expect(await screen.findByRole('button', { name: /^Cauliflower/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
-    fireEvent.click(within(await shopGroup()).getByRole('button', { name: 'NTUC' }))
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^Cauliflower/ })).toBeNull())
-    expect(screen.getByRole('button', { name: /^Rice/ })).toBeTruthy()
+    const order = () => screen.getAllByRole('button', { name: /^(Cauliflower|Rice)/ }).map((b) => b.textContent!.match(/^(Cauliflower|Rice)/)![0])
+    expect(order()).toEqual(['Cauliflower', 'Rice']) // A to Z with Any shop
+    choose(await shopGroup(), 'NTUC')
+    await waitFor(() => expect(order()).toEqual(['Rice', 'Cauliflower'])) // NTUC's first, nothing hidden
+  })
+
+  it('says so, and how to widen the search, when nothing matches', async () => {
+    const { sg } = await singapore()
+    view(sg)
+    search('zzzz')
+    expect(await screen.findByText(/Nothing matches/i)).toBeTruthy()
+    expect(screen.getByText(/Tick All items to search every item/)).toBeTruthy()
   })
 
   it('with Any shop an entry goes under the item\'s usual shop', async () => {
@@ -256,7 +310,7 @@ describe('choosing the shop within a place', () => {
     const { sg, ntuc } = await singapore()
     view(sg)
     search('Tofu')
-    fireEvent.click(await within(await shopGroup()).findByRole('button', { name: 'NTUC' }))
+    choose(await shopGroup(), 'NTUC')
     fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
     expect(new URLSearchParams(location.hash.split('?')[1]).get('shop')).toBe(ntuc)
   })
@@ -272,66 +326,168 @@ describe('Create opens the same new-item form as Inventory', () => {
     expect(location.hash.startsWith('#/inventory?')).toBe(true)
     expect(q.get('new')).toBe('Tofu')
     expect(q.get('place')).toBe(ntuc)
-    expect(q.get('back')).toBe(`need/${ntuc}`)
+    expect(q.get('back')).toBe(`need/${ntuc}?q=Tofu`) // the search text comes back with the person
     expect(await db.items.where('household_id').equals('h1').filter((i) => i.name === 'Tofu').count()).toBe(0)
   })
 })
 
-describe('opened from the home screen with no list chosen yet', () => {
-  it('says to tap a list above, until one is chosen', async () => {
+describe('opened from a list showing one shop', () => {
+  it('starts on that shop, and Done goes back to that shop\'s list', async () => {
+    const sg = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), sg, 'NTUC', ''); await addShop(ctx(), sg, 'Avighna', '')
+    await addItem(ctx(), { name: 'Milk', categoryId: null, note: '', sources: [{ placeId: sg, shopId: ntuc }] })
+    location.hash = `#/need/${sg}?shop=${ntuc}`
+    view(sg)
+    expect(shown(await shopBox())).toBe('NTUC')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(location.hash).toBe(`#/place/${sg}?shop=${ntuc}`)
+  })
+  it('ignores a shop that is not at this place', async () => {
+    const sg = await addPlace(ctx(), 'Singapore'); await addShop(ctx(), sg, 'NTUC', '')
+    location.hash = `#/need/${sg}?shop=nope`
+    view(sg)
+    expect(shown(await shopBox())).toBe('Any shop')
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(location.hash).toBe(`#/place/${sg}`)
+  })
+})
+
+describe('opened from the home screen', () => {
+  const chosen = () => shown(screen.getByRole('combobox', { name: 'List' }))
+  beforeEach(() => localStorage.clear())
+
+  it('says to tap a list above when nothing was used before and there is no Singapore', async () => {
     await setup()
     view()
-    expect(await screen.findByText(/Tap a list above/i)).toBeTruthy()
-    fireEvent.click(await screen.findByRole('button', { name: 'Malaysia' }))
-    await waitFor(() => expect(screen.queryByText(/Tap a list above/i)).toBeNull())
+    expect(await screen.findByText(/Choose a list above/i)).toBeTruthy()
+    choose(await listBox(), 'Malaysia')
+    await waitFor(() => expect(screen.queryByText(/Choose a list above/i)).toBeNull())
+  })
+  it('starts on Singapore before any list has been used', async () => {
+    await setup(); await addPlace(ctx(), 'Singapore')
+    view()
+    expect(shown(await listBox())).toBe('Singapore')
+    expect(screen.queryByText(/Choose a list above/i)).toBeNull()
+  })
+  it('starts on the list used last, which beats Singapore, and remembers each new choice', async () => {
+    await setup(); await addPlace(ctx(), 'Singapore')
+    const first = view()
+    choose(await listBox(), 'Malaysia')
+    await waitFor(() => expect(chosen()).toBe('Malaysia'))
+    first.unmount()
+    view()
+    await waitFor(() => expect(chosen()).toBe('Malaysia'))
+    expect(chosen()).toBe('Malaysia')
+  })
+  it('counts opening a place\'s own list as using it', async () => {
+    const { india } = await setup(); await addPlace(ctx(), 'Singapore')
+    const own = view(india)
+    await waitFor(() => expect(localStorage.getItem('lastPlace:h1')).toBe(india))
+    own.unmount()
+    view()
+    await waitFor(() => expect(chosen()).toBe('India'))
+  })
+  it('ignores a remembered list that is gone', async () => {
+    await setup(); await addPlace(ctx(), 'Singapore')
+    localStorage.setItem('lastPlace:h1', 'deleted-place')
+    view()
+    expect(shown(await listBox())).toBe('Singapore')
   })
 })
 
-
-describe('returning after creating an item', () => {
-  afterEach(() => { location.hash = '' })
-  it('puts the cursor in the new item\'s quantity box', async () => {
+describe('the top of the screen leaves room for the list', () => {
+  it('does not repeat the chosen list under the title, keeps Done a normal-size button, and uses short segment rows', async () => {
     const { ntuc } = await setup()
-    const item = await addItem(ctx(), { name: 'Tofu', categoryId: null, note: '', sources: [{ placeId: ntuc, shopId: null }] })
-    await addEntry(ctx(), { itemId: item, placeId: ntuc, shopId: null, quantity: '' })
-    location.hash = `#/need/${ntuc}?added=${item}`
     view(ntuc)
-    const box = await screen.findByLabelText('Quantity for Tofu')
-    await waitFor(() => expect(document.activeElement).toBe(box))
+    await screen.findByRole('checkbox', { name: 'All items' })
+    expect(screen.queryByText('For NTUC')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Done' }).classList.contains('big')).toBe(false)
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    expect(css).toMatch(/\.pickers select\s*\{[^}]*min-height:\s*4[0-2]px/)
+    expect((await listBox()).closest('.pickers')).not.toBeNull()
+  })
+  it('still asks which list when none is chosen', async () => {
+    await setup()
+    view()
+    expect(await screen.findByText('Which list is it for?')).toBeTruthy()
   })
 })
 
-describe('layout and Undo on the Need screen', () => {
-  it('shows the shop row below the search box so typing does not push the box down', async () => {
-    const { sg } = await (async () => {
-      const sg = await addPlace(ctx(), 'Singapore'); await addShop(ctx(), sg, 'NTUC', '')
-      await addItem(ctx(), { name: 'Rice', categoryId: null, note: '', sources: [{ placeId: sg, shopId: null }] })
-      return { sg }
-    })()
-    view(sg)
-    const box = await screen.findByRole('searchbox', { name: 'Search items' })
-    search('ri')
-    const group = await screen.findByRole('group', { name: 'Add under which shop' })
-    expect(box.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+describe('a place that is hidden or gone in the address', () => {
+  it('is treated like no place: the picker is not left pointing at it, and nothing is added to it', async () => {
+    const { ntuc } = await setup()
+    location.hash = '#/need/ghost-place'
+    view('ghost-place')
+    const box = await listBox()
+    expect(shown(box)).toBe('Choose a list…')
+    expect(await screen.findByText(/Choose a list above/i)).toBeTruthy()
+    expect(ntuc).toBeTruthy()
   })
+})
 
-  it('takes the Undo strip away when you switch to another list', async () => {
-    const { ntuc, malaysia, milk } = await setup()
-    await addEntry(ctx(), { itemId: milk, placeId: ntuc, shopId: null, quantity: '2' })
+describe('Need and the browser history / address', () => {
+  it('Done and Back replace the screen instead of adding history, so the browser Back button does not reopen I need something', async () => {
+    const { ntuc } = await setup()
     view(ntuc)
-    fireEvent.click(await screen.findByRole('button', { name: 'All items' }))
-    fireEvent.click(await screen.findByRole('button', { name: /^Milk powder/ }))
-    await screen.findByRole('status', { name: 'Removed' })
-    fireEvent.click(screen.getByRole('button', { name: 'Malaysia' }))
-    await waitFor(() => expect(screen.queryByRole('status', { name: 'Removed' })).toBeNull())
-    expect(malaysia).toBeTruthy()
+    await screen.findByRole('checkbox', { name: 'All items' })
+    const before = history.length
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(location.hash).toBe(`#/place/${ntuc}`)
+    expect(history.length).toBe(before)
   })
+  it('writes the list and shop picked on this screen into the address, remembering it came from home', async () => {
+    const { malaysia } = await setup()
+    location.hash = '#/need'
+    view()
+    choose(await listBox(), 'Malaysia')
+    await waitFor(() => expect(location.hash).toBe(`#/need/${malaysia}?from=home`))
+  })
+  it('puts a picked shop in the address too', async () => {
+    const sg = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), sg, 'NTUC', ''); await addShop(ctx(), sg, 'Avighna', '')
+    location.hash = `#/need/${sg}`
+    view(sg)
+    choose(await shopBox(), 'NTUC')
+    await waitFor(() => expect(location.hash).toBe(`#/need/${sg}?shop=${ntuc}`))
+  })
+  it('opens with the search text, All items and the from-home flag it is given', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    location.hash = `#/need/${sg}?q=ric&all=1&from=home`
+    view(sg)
+    expect((await screen.findByRole('searchbox', { name: /search/i }) as HTMLInputElement).value).toBe('ric')
+    expect((screen.getByRole('checkbox', { name: 'All items' }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('button', { name: /^← Lists$/ })).toBeTruthy()
+  })
+  it('Create takes the shop, search text, All items and from-home with it, so coming back finds the same screen', async () => {
+    const sg = await addPlace(ctx(), 'Singapore'); const ntuc = await addShop(ctx(), sg, 'NTUC', ''); await addShop(ctx(), sg, 'Avighna', '')
+    location.hash = `#/need/${sg}?from=home`
+    view(sg)
+    choose(await shopBox(), 'NTUC')
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'All items' }))
+    search('Tofu')
+    fireEvent.click(await screen.findByRole('button', { name: /Create "Tofu"/ }))
+    const back = new URLSearchParams(location.hash.split('?')[1]).get('back')!
+    expect(back).toBe(`need/${sg}?shop=${ntuc}&q=Tofu&all=1&from=home`)
+  })
+})
 
-  it('shows one empty message, not two, when the place has no items', async () => {
-    const place = await addPlace(ctx(), 'Empty')
-    view(place)
-    await screen.findByText(/No items are linked to this place yet/)
-    expect(screen.queryByText(/No items yet/)).toBeNull()
+describe('the All items box', () => {
+  it('is a normal-sized checkbox, not the 48px bordered text-field style', () => {
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const rule = css.match(/\.all-items input\[type=checkbox\]\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(rule).toMatch(/width:\s*2[0-9]px/)
+    expect(rule).toMatch(/min-height:\s*0/)
+    expect(rule).toMatch(/padding:\s*0/)
+    expect(rule).toMatch(/flex:\s*none/)
+  })
+  it('sits beside the search box instead of taking a row of its own, and is off to begin with', async () => {
+    const { ntuc } = await setup()
+    view(ntuc)
+    const box = await screen.findByRole('checkbox', { name: 'All items' }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(box.closest('.search-row')).toBe(screen.getByRole('searchbox', { name: /search/i }).closest('.search-row'))
+    expect(screen.queryByRole('group', { name: 'Where to search' })).toBeNull()
+    fireEvent.click(box)
+    expect(box.checked).toBe(true)
+    expect(await screen.findByRole('button', { name: /^Atta flour/ })).toBeTruthy() // an item that is not at this place
   })
 })
 

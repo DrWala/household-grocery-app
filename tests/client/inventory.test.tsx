@@ -679,6 +679,15 @@ describe('opened from "I need something" to create an item', () => {
     await waitFor(() => expect(location.hash).toMatch(new RegExp(`^#/need/${sg}`)))
   })
 
+  it('returns to a screen that already has a query, adding ?added= with &', async () => {
+    const sg = await addPlace(ctx(), 'Singapore')
+    location.hash = `#/inventory?new=Tofu&place=${sg}&shop=&back=${encodeURIComponent(`need/${sg}?shop=x&q=Tofu`)}`
+    view(<Inventory />)
+    const sheet = await screen.findByRole('dialog', { name: /new item/i })
+    fireEvent.click(await within(sheet).findByRole('button', { name: /^Save and add to Singapore list$/ }))
+    await waitFor(() => expect(location.hash).toMatch(new RegExp(`^#/need/${sg}\\?shop=x&q=Tofu&added=`)))
+  })
+
   it('Close goes back without adding anything', async () => {
     const sg = await addPlace(ctx(), 'Singapore')
     location.hash = `#/inventory?new=Tofu&place=${sg}&shop=&back=need/${sg}`
@@ -785,6 +794,17 @@ describe('tapping outside the item sheet', () => {
     fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Tofu' } })
     fireEvent.click(document.querySelector('.scrim') as HTMLElement)
     expect(screen.queryByRole('dialog', { name: /new item/i })).not.toBeNull()
+  })
+})
+
+describe('Add item button', () => {
+  it('is one full-width button pinned in the bottom bar, not a small one in the header', async () => {
+    location.hash = '#/inventory'
+    view(<Inventory />)
+    const add = await screen.findByRole('button', { name: 'Add item' })
+    expect(add.closest('.bar')).not.toBeNull()
+    expect(add.className).toContain('big')
+    expect(add.closest('.top')).toBeNull()
   })
 })
 

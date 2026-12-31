@@ -1,2 +1,3 @@
-/** Whether the bottom tab bar shows. Screens with their own Done or Clear bar hide it, so small phones keep the room. */
-export const showsTabs = (parts: string[]): boolean => parts[0] !== 'need' && !(parts[0] === 'place' && parts[2] === 'finish')
+/** Whether the bottom tab bar shows: only on the three main screens. Everything below them has its own Back button, and the list gets the room. */
+export const showsTabs = (parts: string[], fromList = false): boolean =>
+  !fromList && (parts.length === 0 || (parts.length === 1 && ['inventory', 'settings'].includes(parts[0])))
