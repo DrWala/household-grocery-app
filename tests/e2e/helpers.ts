@@ -42,14 +42,13 @@ export async function signedInProfile(request: APIRequestContext, name: string) 
   return { dir, ctx, page }
 }
 
-/** The tab bar shows only on the three main screens, so from a screen below them go to the home screen first (as the Back buttons do). */
+/** Lists is the home screen; Inventory and Settings are in the Menu drawer on it. */
 export async function openTab(page: Page, tab: 'Lists' | 'Inventory' | 'Settings') {
-  const nav = page.getByRole('navigation', { name: 'Main' })
-  if (!(await nav.isVisible())) {
-    await page.evaluate(() => { location.hash = '#/' })
-    await nav.waitFor()
-  }
-  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: tab }).click()
+  await page.evaluate(() => { location.hash = '#/' })
+  await page.getByRole('heading', { name: 'Shopping lists' }).waitFor()
+  if (tab === 'Lists') return
+  await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: tab }).click()
 }
 
 export async function addPlace(page: Page, name: string) {
@@ -79,7 +78,9 @@ export async function openPlace(page: Page, placeName: string) {
 export async function refreshUntil(page: Page, check: () => Promise<void>) {
   await expect(async () => {
     await page.getByRole('button', { name: /refresh/i }).click()
-    await check()
+    // Actions have no time limit by default, so a check waiting for something that has not arrived yet would never come back to refresh again.
+    page.setDefaultTimeout(3000)
+    try { await check() } finally { page.setDefaultTimeout(0) }
   }).toPass({ timeout: 20_000 })
 }
 

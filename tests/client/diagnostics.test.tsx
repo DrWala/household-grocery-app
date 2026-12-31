@@ -133,9 +133,9 @@ describe('Diagnostics screen', () => {
     return { syncNow, checkForUpdate }
   }
 
-  it('keeps the link to the Phase 0 sample-data prototype here, away from the home screen', () => {
+  it('no longer links to the removed Phase 0 prototype', () => {
     setup()
-    expect(screen.getByRole('link', { name: /phase 0 prototype/i }).getAttribute('href')).toBe('#/proto')
+    expect(screen.queryByRole('link', { name: /phase 0 prototype/i })).toBeNull()
   })
 
   it('shows build, connection, last sync, waiting changes, last error and the household', () => {

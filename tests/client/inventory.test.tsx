@@ -662,6 +662,15 @@ describe('the category carries over to the next new item', () => {
   })
 })
 
+describe('Inventory Back', () => {
+  it('has a Back to Lists button, since there is no tab bar', async () => {
+    location.hash = '#/inventory'
+    view(<Inventory />)
+    fireEvent.click(await screen.findByRole('button', { name: /^← Lists$/ }))
+    expect(location.hash).toBe('#/')
+  })
+})
+
 describe('opened from "I need something" to create an item', () => {
   afterEach(() => { location.hash = '' })
   it('opens the new-item form with the name typed and the list\'s place ticked, and adds it to that list on Save, then goes back', async () => {

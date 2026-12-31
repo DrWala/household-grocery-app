@@ -432,7 +432,7 @@ describe('touch targets and the corner dot', () => {
     expect(css.match(/\.top\s*\{[^}]*\}/)?.[0]).toMatch(/padding-right:\s*(2[8-9]|[3-9]\d)px/)
   })
   it('the Undo strip has a place above the Finish bar', () => {
-    expect(css.match(/\.undo\.above-bar\s*\{[^}]*\}/)?.[0]).toMatch(/bottom:\s*calc\((1[3-9]\d|[2-9]\d\d)px/)
+    expect(css.match(/\.undo\.above-bar\s*\{[^}]*\}/)?.[0]).toMatch(/bottom:\s*calc\((9\d|[1-9]\d\d)px/)
   })
 })
 

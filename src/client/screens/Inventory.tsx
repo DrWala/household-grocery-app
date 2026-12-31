@@ -7,7 +7,7 @@ import { canHide } from '../data/guards'
 import { addItem, editItem, hideItem, linkSource, unhideItem, unlinkSource } from '../data/items'
 import { ValidationError } from '../data/ops'
 import { addCategory } from '../data/places'
-import { hashQuery } from '../router'
+import { hashQuery, replace } from '../router'
 import { Sheet, Top } from '../ui'
 
 const name = (r: Row) => r.name as string
@@ -52,7 +52,7 @@ export function Inventory() {
 
   return (
     <>
-      <Top title="Inventory" sub={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} backLabel={null} right={<button className="btn small primary" onClick={() => openSheet(null)}>Add item</button>} />
+      <Top title="Inventory" sub={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} backLabel="Lists" onBack={() => replace('')} right={<button className="btn small primary" onClick={() => openSheet(null)}>Add item</button>} />
       <input className="search" type="search" placeholder="Search the inventory" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the inventory" />
       <div className="seg" role="group" aria-label="Browse by">
         <button className={by === 'category' ? 'on' : ''} onClick={() => setBy('category')}>By category</button>

@@ -47,7 +47,6 @@ export function Diagnostics({ updater }: { updater: Updater }) {
         <button className="btn" onClick={() => void send()}>Send report</button>
       </div>
       {note && <p role="status">{note}</p>}
-      <p className="muted"><a href="#/proto">Phase 0 prototype (sample data, nothing is saved)</a></p>
       <textarea className="muted" readOnly rows={7} value={text} aria-label="Details to copy" onFocus={(e) => e.currentTarget.select()} />
     </>
   )

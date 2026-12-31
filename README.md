@@ -63,6 +63,3 @@ A practice shop, start to finish:
 - **Logs** (http://127.0.0.1:8788/logs): warnings and errors that phones reported (and server errors), filterable by person and build. 30 days are kept. Phones send only the kind of error and a few plain details, never names, notes or codes.
 - **Minimum version** (http://127.0.0.1:8788/version): apps older than the minimum still send their waiting changes, then show "Update now" and receive nothing new. It can never be set above the current version. Locally the current version is the number of commits (or `CURRENT_BUILD`); the deploy command will record it in production in Phase 6.
 
-### The Phase 0 prototype
-
-The shopping screens are still the clickable prototype with sample data, at `#/proto` (a link at the bottom of the Lists tab). Nothing there is saved. Real shopping lists arrive in Phase 3.
