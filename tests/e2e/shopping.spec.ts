@@ -11,7 +11,7 @@ test('an item tagged for two places appears only on the list it was added to, on
   await addItem(a.page, 'Milk powder', ['Alpha NTUC', 'Alpha Malaysia'])
 
   await openPlace(a.page, 'Alpha Malaysia')
-  await a.page.getByRole('button', { name: 'I need something' }).click()
+  await a.page.getByRole('button', { name: 'Add to list' }).click()
   await a.page.getByRole('searchbox', { name: 'Search items' }).fill('mlik')
   await a.page.getByRole('checkbox', { name: 'All items' }).check()
   await a.page.getByRole('button', { name: /Milk powder/ }).click()
@@ -62,7 +62,7 @@ test('a whole shopping trip works offline, survives closing the browser, and arr
 
   // Browse what can be bought here: tap Soap onto the list.
   await openPlace(a.page, 'Offline Mart')
-  await a.page.getByRole('button', { name: 'I need something' }).click()
+  await a.page.getByRole('button', { name: 'Add to list' }).click()
   await a.page.getByRole('button', { name: /^Soap/ }).click()
   await expect(a.page.getByLabel('Quantity for Soap')).toBeVisible()
   await a.page.getByRole('button', { name: 'Done' }).click()
@@ -120,7 +120,7 @@ test('an item moved in the list returns to its place when it is added again, on 
   await a.page.getByRole('button', { name: 'Details for Apples' }).click()
   await a.page.getByRole('button', { name: /remove from list/i }).click()
   await expect(entry(a.page, 'Apples')).toHaveCount(0)
-  await a.page.getByRole('button', { name: 'I need something' }).click()
+  await a.page.getByRole('button', { name: 'Add to list' }).click()
   await a.page.getByRole('searchbox', { name: 'Search items' }).fill('apples')
   await a.page.getByRole('button', { name: /Apples/ }).click()
   await a.page.getByLabel('Quantity for Apples').waitFor()

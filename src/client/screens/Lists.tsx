@@ -40,7 +40,7 @@ export function Lists() {
     <>
       <div className="top"><div className="top-title"><h1>Shopping lists</h1>{household && <div className="muted">{household}</div>}</div></div>
       <div className="actions">
-        <button className="btn primary" onClick={() => go('need')}>I need something</button>
+        <button className="btn primary" onClick={() => go('need')}>Plan shopping list</button>
         <button className="btn" onClick={() => go('recent')}>Recently bought</button>
       </div>
       <div className="stack">

@@ -20,7 +20,7 @@ const session = (): Session => ({
   user: { id: 'u1', name: 'Sam' }, households: [{ id: 'h1', name: 'Our home' }], db,
   signOut: async () => {}, signedOut: () => {}, refresh: () => {}, activeHouseholdId: 'h1', setActiveHouseholdId: () => {},
 })
-const view = (placeId: string) => render(<SessionContext.Provider value={session()}><Need placeId={placeId} /></SessionContext.Provider>)
+const view = (placeId?: string) => render(<SessionContext.Provider value={session()}><Need placeId={placeId} /></SessionContext.Provider>)
 
 async function setup() {
   const ntuc = await addPlace(ctx(), 'NTUC'); const malaysia = await addPlace(ctx(), 'Malaysia')
@@ -32,10 +32,16 @@ async function setup() {
 }
 
 describe('default view header and switching', () => {
-  it('is titled "I need something" with a short Back button', async () => {
+  it('is titled "Plan shopping list" when opened from the Lists home', async () => {
+    await setup()
+    location.hash = '#/need'
+    view()
+    await screen.findByRole('heading', { name: 'Plan shopping list' })
+  })
+  it('is titled "Add to list" with a short Back button', async () => {
     const { ntuc } = await setup()
     view(ntuc)
-    await screen.findByRole('heading', { name: 'I need something' })
+    await screen.findByRole('heading', { name: 'Add to list' })
     fireEvent.click(screen.getByRole('button', { name: /^← Back$/ }))
     await waitFor(() => expect(location.hash).toBe(`#/place/${ntuc}`))
   })

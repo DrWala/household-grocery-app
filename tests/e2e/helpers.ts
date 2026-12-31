@@ -80,11 +80,11 @@ export async function refreshUntil(page: Page, check: () => Promise<void>) {
 /** Creates a brand-new item straight onto a place's list from "I need something". */
 export async function createOnList(page: Page, placeName: string, itemName: string, quantity = '') {
   await openPlace(page, placeName)
-  await page.getByRole('button', { name: 'I need something' }).click()
+  await page.getByRole('button', { name: 'Add to list' }).click()
   await page.getByRole('searchbox', { name: 'Search items' }).fill(itemName)
   await page.getByRole('button', { name: new RegExp(`Create "${itemName}"`) }).click()
   await page.getByRole('dialog', { name: /new item/i }).getByRole('button', { name: /^Save and add to .* list$/ }).click()
-  await page.getByRole('heading', { name: 'I need something' }).waitFor()
+  await page.getByRole('heading', { name: 'Add to list' }).waitFor()
   const box = page.getByLabel(`Quantity for ${itemName}`)
   await box.waitFor()
   if (quantity) await box.fill(quantity)

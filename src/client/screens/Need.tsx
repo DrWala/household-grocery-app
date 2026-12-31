@@ -55,7 +55,7 @@ export function Need({ placeId: given }: { placeId?: string }) {
 
   const header = (
     <>
-      <Top title="I need something" sub={placeId ? undefined : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => replace(fromHome || !placeId ? '' : listPath)} />
+      <Top title={fromHome ? 'Plan shopping list' : 'Add to list'} sub={placeId ? undefined : 'Which list is it for?'} backLabel={fromHome ? 'Lists' : 'Back'} onBack={() => replace(fromHome || !placeId ? '' : listPath)} />
       {error && <div className="notice" role="alert">{error}</div>}
       <div className="pickers">
         <select aria-label="List" value={placeId ?? ''} onChange={(e) => { undo.clear(); setPicked(e.target.value || null) }}>

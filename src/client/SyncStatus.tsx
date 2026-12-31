@@ -24,8 +24,8 @@ export function SyncStatusView({ status, onRefresh, householdName }: { status: S
   if (status.state === 'synced' || status.state === 'syncing') {
     // All is well: no row, just a dot in the corner. Tapping it refreshes.
     return (
-      <button className="sync-dot" aria-label={`${text}. Tap to refresh`} onClick={onRefresh}>
-        <span className={`dot ${DOT[status.state]}`} /><span className="sr-only">{text}</span>
+      <button className="sync-dot" aria-label={`${text}${status.waiting > 0 ? `, ${status.waiting} ${status.waiting === 1 ? 'change' : 'changes'} waiting` : ''}. Tap to refresh`} onClick={onRefresh}>
+        <span className={`dot ${DOT[status.state]}`} />{status.waiting > 0 && <span className="sync-count">{status.waiting}</span>}<span className="sr-only">{text}</span>
       </button>
     )
   }

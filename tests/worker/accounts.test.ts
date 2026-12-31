@@ -198,12 +198,16 @@ describe('deleteHousehold', () => {
     await expect(deleteHousehold(db(), h.id, T0)).rejects.toThrow(/people/i)
     expect(await db().prepare('SELECT 1 FROM households WHERE id = ?').bind(h.id).first()).not.toBeNull()
   })
-  it('cancels unused invites that named it, so nobody can join a household that is gone', async () => {
+  it('cancels an unused invite that named only it, and only drops it from an invite that named others too', async () => {
     const h = await createHousehold(db(), 'Beach house', T0); const other = await createHousehold(db(), 'Cabin', T0)
-    const p = await createPerson(db(), { name: 'Sam', householdIds: [h.id, other.id], now: T0 })
+    const solo = await createPerson(db(), { name: 'Kim', householdIds: [h.id], now: T0 })
+    const both = await createPerson(db(), { name: 'Lee', householdIds: [h.id, other.id], now: T0 })
     await deleteHousehold(db(), h.id, T0)
-    const inv = await db().prepare('SELECT cancelled_at FROM invites WHERE id = ?').bind(p.invite.id).first<{ cancelled_at: number | null }>()
-    expect(inv!.cancelled_at).toBe(T0)
+    const row = (id: string) => db().prepare('SELECT cancelled_at, household_ids FROM invites WHERE id = ?').bind(id).first<{ cancelled_at: number | null; household_ids: string }>()
+    expect((await row(solo.invite.id))!.cancelled_at).toBe(T0)
+    const kept = (await row(both.invite.id))!
+    expect(kept.cancelled_at).toBeNull()
+    expect(JSON.parse(kept.household_ids)).toEqual([other.id])
   })
 })
 

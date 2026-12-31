@@ -85,7 +85,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
       <Top title={place.name as string} sub={`${progress.done} of ${progress.total} done`} backLabel="Lists" onBack={() => replace('')} right={null} />
       <div className="progress" aria-hidden><i style={{ width: progress.total ? `${(progress.done / progress.total) * 100}%` : 0 }} /></div>
       <div className="actions">
-        <button className="btn" onClick={() => go(`need/${placeId}${only ? `?shop=${only}` : ''}`)}>I need something</button>
+        <button className="btn" onClick={() => go(`need/${placeId}${only ? `?shop=${only}` : ''}`)}>Add to list</button>
       </div>
       {shops.length > 0 && (
         <div className="pickers">
@@ -98,7 +98,7 @@ export function PlaceList({ placeId }: { placeId: string }) {
       {error && <div className="notice" role="alert">{error}</div>}
       {progress.total === 0 && (only
         ? <p className="empty">Nothing for {onlyShop?.name as string}. Pick All shops to see the rest of the list.</p>
-        : <p className="empty">Nothing on this list yet. Tap "I need something".</p>)}
+        : <p className="empty">Nothing on this list yet. Tap "Add to list".</p>)}
       {only && toBuy.map((g) => (
         <section key={g.shopId ?? 'none'}>
           <div className="head-row"><Heading note={g.shopNote}>{g.shopName}</Heading></div>

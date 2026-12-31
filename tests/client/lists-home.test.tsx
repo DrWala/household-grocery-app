@@ -53,13 +53,13 @@ describe('Lists home', () => {
     expect(screen.queryByText(/no separate shops/i)).toBeNull()
   })
 
-  it('opens a place\'s list, offers "I need something" and Recently bought, and no longer says lists are coming', async () => {
+  it('opens a place\'s list, offers "Plan shopping list" and Recently bought, and no longer says lists are coming', async () => {
     const ntuc = await addPlace(ctx(), 'NTUC')
     wrap()
     expect(screen.queryByText(/arrive in the next phase/i)).toBeNull()
     fireEvent.click(await screen.findByRole('button', { name: /NTUC/ }))
     expect(location.hash).toBe(`#/place/${ntuc}`)
-    fireEvent.click(screen.getByRole('button', { name: 'I need something' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Plan shopping list' }))
     expect(location.hash).toBe('#/need')
     fireEvent.click(screen.getByRole('button', { name: 'Recently bought' }))
     expect(location.hash).toBe('#/recent')

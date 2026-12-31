@@ -281,7 +281,7 @@ describe('the Finish shopping button position', () => {
     view(place)
     const finish = await screen.findByRole('button', { name: 'Finish shopping' })
     expect(finish.closest('.bar')).not.toBeNull()
-    expect(screen.getByRole('button', { name: 'I need something' }).closest('.bar')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Add to list' }).closest('.bar')).toBeNull()
   })
 })
 
@@ -367,7 +367,7 @@ describe('a list opened for one shop', () => {
     const { place, ntuc } = await two()
     location.hash = `#/place/${place}?shop=${ntuc}`
     view(place)
-    fireEvent.click(await screen.findByRole('button', { name: 'I need something' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add to list' }))
     expect(location.hash).toBe(`#/need/${place}?shop=${ntuc}`)
   })
 })

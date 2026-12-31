@@ -33,7 +33,7 @@ function Shell() {
   else if (p[0] === 'need') screen = <Need placeId={p[1]} />
   else if (p[0] === 'diagnostics') screen = <Diagnostics updater={updater} />
   else screen = <Lists />
-  // Anything under a list (place, need, finish, recent) belongs to the Lists tab, including the form opened from "I need something".
+  // Anything under a list (place, need, finish, recent) belongs to the Lists tab, including the form opened from "Plan shopping list" or "Add to list".
   const fromList = p[0] === 'inventory' && hashQuery().has('new')
   const tab = fromList ? 'lists' : ['inventory', 'settings'].includes(p[0]) ? p[0] : 'lists'
   return (

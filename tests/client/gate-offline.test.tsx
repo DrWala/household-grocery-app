@@ -105,6 +105,15 @@ describe('Gate refresh', () => {
 describe('SyncStatusView', () => {
   const view = (status: Partial<Parameters<typeof SyncStatusView>[0]['status']>) =>
     render(<SyncStatusView status={{ state: 'synced', waiting: 0, lastSync: null, lastError: null, ...status }} onRefresh={() => {}} />)
+  it('shows a small count on the corner dot while changes are waiting, and none when nothing is', () => {
+    view({ state: 'syncing', waiting: 3 })
+    expect(screen.getByLabelText(/Syncing…, 3 changes waiting/)).toBeTruthy()
+    expect(screen.getByText('3').className).toContain('sync-count')
+  })
+  it('has no count on the dot when nothing is waiting', () => {
+    view({ state: 'synced', waiting: 0 })
+    expect(document.querySelector('.sync-count')).toBeNull()
+  })
 
   it.each([
     [{ state: 'synced' as const }, /^Synced$/],
