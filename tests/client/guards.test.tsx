@@ -112,16 +112,6 @@ describe('Settings shop rows with long names', () => {
   })
 })
 
-describe('Settings Back', () => {
-  it('has a Back to Lists button, since there is no tab bar', async () => {
-    wrap(<Settings />)
-    const before = history.length
-    fireEvent.click(await screen.findByRole('button', { name: /^← Lists$/ }))
-    expect(location.hash).toBe('#/')
-    expect(history.length).toBe(before)
-  })
-})
-
 describe('Settings', () => {
   it('shows the reason and keeps the place when hiding is refused', async () => {
     const { place } = await listWith(2)

@@ -42,13 +42,14 @@ export async function signedInProfile(request: APIRequestContext, name: string) 
   return { dir, ctx, page }
 }
 
-/** Lists is the home screen; Inventory and Settings are in the Menu drawer on it. */
+/** The tab bar shows only on the three main screens, so from a screen below them go to the home screen first (as the Back buttons do). */
 export async function openTab(page: Page, tab: 'Lists' | 'Inventory' | 'Settings') {
-  await page.evaluate(() => { location.hash = '#/' })
-  await page.getByRole('heading', { name: 'Shopping lists' }).waitFor()
-  if (tab === 'Lists') return
-  await page.getByRole('button', { name: 'Menu' }).click()
-  await page.getByRole('navigation', { name: 'Menu' }).getByRole('button', { name: tab }).click()
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  if (!(await nav.isVisible())) {
+    await page.evaluate(() => { location.hash = '#/' })
+    await nav.waitFor()
+  }
+  await nav.getByRole('button', { name: tab }).click()
 }
 
 export async function addPlace(page: Page, name: string) {

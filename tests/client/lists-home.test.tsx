@@ -101,36 +101,3 @@ describe('which household', () => {
     expect(screen.queryByText('Our home')).toBeNull()
   })
 })
-
-describe('the Menu action sheet', () => {
-  it('is closed at first, opens from the Menu button with Inventory and Settings, and Close shuts it', async () => {
-    wrap()
-    await screen.findByRole('heading', { name: 'Shopping lists' })
-    expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
-    const nav = await screen.findByRole('navigation', { name: 'Menu' })
-    expect(nav.querySelectorAll('button').length).toBe(3) // Inventory, Settings, Cancel
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull())
-  })
-  it('goes to Inventory or Settings and closes itself', async () => {
-    wrap()
-    fireEvent.click(await screen.findByRole('button', { name: 'Menu' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Inventory' }))
-    expect(location.hash).toBe('#/inventory')
-    fireEvent.click(await screen.findByRole('button', { name: 'Menu' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
-    expect(location.hash).toBe('#/settings')
-  })
-  it('closes with Escape', async () => {
-    wrap()
-    fireEvent.click(await screen.findByRole('button', { name: 'Menu' }))
-    await screen.findByRole('navigation', { name: 'Menu' })
-    fireEvent.keyDown(document, { key: 'Escape' })
-    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull())
-  })
-  it('is the only way around: the app has no bottom tab bar any more', () => {
-    expect(readFileSync('src/client/App.tsx', 'utf8')).not.toMatch(/className="tabs"/)
-  })
-})
-

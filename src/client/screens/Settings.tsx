@@ -5,7 +5,7 @@ import { InlineRename } from '../components/InlineRename'
 import { addCategory, addPlace, addShop, categoryUseCount, deleteCategory, editShop, hidePlace, hideShop, renameCategory, renamePlace, setShowAtHome, unhidePlace, unhideShop, ValidationError } from '../data/places'
 import { useCategories, useDataCtx, usePlaces, useShops } from '../data/hooks'
 import type { Row } from '../../shared/sync/types'
-import { go, replace } from '../router'
+import { go } from '../router'
 import { Top } from '../ui'
 
 /** A small "Are you sure?" strip shown in place of the action until the person answers. */
@@ -147,7 +147,7 @@ export function Settings() {
   const hidden = places.filter((p) => p.hidden_at !== null)
   return (
     <>
-      <Top title="Household settings" backLabel="Lists" onBack={() => replace('')} />
+      <Top title="Household settings" backLabel={null} />
       <p className="muted">Signed in as {session.user.name}</p>
       {session.households.length > 1 && (
         <>

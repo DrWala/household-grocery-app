@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from 'react'
-import { useHash } from './router'
+import { useHash, go, hashQuery } from './router'
+import { showsTabs } from './tabs'
 import { Lists } from './screens/Lists'
 import { Inventory } from './screens/Inventory'
 import { Settings } from './screens/Settings'
@@ -31,11 +32,19 @@ function Shell() {
   else if (p[0] === 'need') screen = <Need placeId={p[1]} />
   else if (p[0] === 'diagnostics') screen = <Diagnostics updater={updater} />
   else screen = <Lists />
+  // Anything under a list (place, need, finish, recent) belongs to the Lists tab, including the form opened from "Plan shopping list" or "Add to list".
+  const fromList = p[0] === 'inventory' && hashQuery().has('new')
+  const tab = fromList ? 'lists' : ['inventory', 'settings'].includes(p[0]) ? p[0] : 'lists'
   return (
-    <div className="app">
+    <div className={'app' + (showsTabs(p, fromList) ? '' : ' no-tabs')}>
       <SyncStatus householdName={householdLabel(session.households, householdId)} />
       <Notices db={session.db} householdId={householdId} />
       <PullToRefresh onRefresh={() => engine.syncNow(householdId)}><main>{screen}</main></PullToRefresh>
+      {showsTabs(p, fromList) && <nav className="tabs" aria-label="Main">
+        {[['lists', '', 'Lists'], ['inventory', 'inventory', 'Inventory'], ['settings', 'settings', 'Settings']].map(([k, path, label]) => (
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(path)}>{label}</button>
+        ))}
+      </nav>}
     </div>
   )
 }
