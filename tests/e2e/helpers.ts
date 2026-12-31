@@ -42,7 +42,13 @@ export async function signedInProfile(request: APIRequestContext, name: string) 
   return { dir, ctx, page }
 }
 
+/** The tab bar shows only on the three main screens, so from a screen below them go to the home screen first (as the Back buttons do). */
 export async function openTab(page: Page, tab: 'Lists' | 'Inventory' | 'Settings') {
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  if (!(await nav.isVisible())) {
+    await page.evaluate(() => { location.hash = '#/' })
+    await nav.waitFor()
+  }
   await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: tab }).click()
 }
 

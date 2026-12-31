@@ -84,6 +84,7 @@ test('a whole shopping trip works offline, survives closing the browser, and arr
   // Finish, then put the soap back.
   await page.getByRole('button', { name: 'Finish shopping' }).click()
   await page.getByRole('button', { name: 'Clear 3 bought items' }).click()
+  await expect(page.getByRole('button', { name: 'Add to list' })).toBeVisible() // back on the list, so the next step is not overtaken by this one's return
   await openTab(page, 'Lists')
   await page.getByRole('button', { name: 'Recently bought' }).click()
   await expect(page.getByRole('heading', { name: /^Soap/ })).toBeVisible()
