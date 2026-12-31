@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionContext, type Session } from '../../src/client/auth/session'
@@ -100,6 +101,16 @@ describe('hiding is refused with nothing changed', () => {
 
 /** Settings rows start closed; open every one so the controls inside can be used. */
 const openAll = async (min = 2) => { await waitFor(() => expect(screen.getAllByRole('button', { expanded: false }).length).toBeGreaterThanOrEqual(min)); for (const b of screen.getAllByRole('button', { expanded: false })) fireEvent.click(b) }
+
+describe('Settings shop rows with long names', () => {
+  const css = readFileSync('src/client/styles.css', 'utf8')
+  it('give the name a line of its own and keep each button on one line, so nothing wraps mid-label', () => {
+    expect(css.match(/\.shop-block \.inline-rename\s*\{[^}]*\}/)?.[0]).toMatch(/display:\s*contents/)
+    expect(css.match(/\.shop-block \.inline-rename b\s*\{[^}]*\}/)?.[0]).toMatch(/flex:\s*1 1 100%/)
+    expect(css.match(/\.shop-block \.row\s*\{[^}]*\}/)?.[0]).toMatch(/flex-wrap:\s*wrap/)
+    expect(css.match(/\.btn\.small\s*\{[^}]*\}/)?.[0]).toMatch(/white-space:\s*nowrap/)
+  })
+})
 
 describe('Settings', () => {
   it('shows the reason and keeps the place when hiding is refused', async () => {
