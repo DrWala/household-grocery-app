@@ -102,15 +102,15 @@ describe('which household', () => {
   })
 })
 
-describe('the Menu drawer', () => {
+describe('the Menu action sheet', () => {
   it('is closed at first, opens from the Menu button with Inventory and Settings, and Close shuts it', async () => {
     wrap()
     await screen.findByRole('heading', { name: 'Shopping lists' })
     expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     const nav = await screen.findByRole('navigation', { name: 'Menu' })
-    expect(nav.querySelectorAll('button').length).toBeGreaterThanOrEqual(3)
-    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }))
+    expect(nav.querySelectorAll('button').length).toBe(3) // Inventory, Settings, Cancel
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull())
   })
   it('goes to Inventory or Settings and closes itself', async () => {
