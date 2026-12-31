@@ -29,6 +29,7 @@ export function createAdminApp(db: D1Database, opts: { appUrl: string }) {
     const link = `${opts.appUrl}/join#${code}`
     return page(title, `<div class="card"><p>For <b>${esc(person)}</b>. Shown once: only a hash is stored.</p>
 <p class="code">${esc(code)}</p><p>Link: <a href="${esc(link)}">${esc(link)}</a></p>
+<p><a class="btn" href="${esc(`https://wa.me/?text=${encodeURIComponent(`Hi ${person}, here is your link to join our household grocery lists: ${link}`)}`)}" target="_blank" rel="noopener">Share via WhatsApp</a></p>
 <p>${qrSvg(link)}</p><p class="muted">Expires ${esc(when(expiresAt))}. Single use.</p></div><p><a href="/people">Back to people</a></p>`)
   }
 

@@ -24,7 +24,7 @@ Requires Node 22 (`nvm use`).
 3. In the admin tool, People, enter a name and tick a household, then "Create invite". The code and QR are shown once.
 4. In a second browser profile, open the link (`/join#CODE`) or the app, and type the code.
 
-For a real phone, run `npm run dev` and `APP_URL=http://<your computer's address>:5173 npm run admin`, so the QR points at the phone address (use port 4173 if you run `npm run phone` instead). The phone must be on the same Wi-Fi, and your computer's firewall must allow incoming connections for `node`.
+Invite links and QR codes use this computer's home-network address (port 5173) by default, so a pasted link works on other devices. For a real phone, run `npm run dev` and `npm run admin` (or set `APP_URL=...` to override), so the QR points at the phone address (use port 4173 if you run `npm run phone` instead). The phone must be on the same Wi-Fi, and your computer's firewall must allow incoming connections for `node`.
 
 ## Test clock
 

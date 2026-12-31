@@ -58,6 +58,17 @@ describe('households and people', () => {
     expect(await (await get('/households')).text()).toContain('Cabin')
   })
 
+  it('offers a Share via WhatsApp link whose message holds the join link, and nothing else secret', async () => {
+    await seedAccounts(env.DB)
+    const html = await (await post('/people', { name: 'Robin', households: ['h-home'] })).text()
+    const code = codeIn(html)
+    const href = html.match(/href="(https:\/\/wa\.me\/\?text=[^"]+)"/)![1].replaceAll('&amp;', '&')
+    expect(html).toContain('Share via WhatsApp')
+    const text = new URL(href).searchParams.get('text')!
+    expect(text).toContain(`${APP_URL}/join#${code}`)
+    expect(text).toContain('Robin')
+  })
+
   it('creates a person and shows a code and QR that join the chosen households', async () => {
     await seedAccounts(env.DB)
     const res = await post('/people', { name: 'Robin', households: ['h-home', 'h-flat'] })
