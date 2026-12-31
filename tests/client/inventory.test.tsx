@@ -797,3 +797,14 @@ describe('tapping outside the item sheet', () => {
   })
 })
 
+describe('Add item button', () => {
+  it('is one full-width button pinned in the bottom bar, not a small one in the header', async () => {
+    location.hash = '#/inventory'
+    view(<Inventory />)
+    const add = await screen.findByRole('button', { name: 'Add item' })
+    expect(add.closest('.bar')).not.toBeNull()
+    expect(add.className).toContain('big')
+    expect(add.closest('.top')).toBeNull()
+  })
+})
+

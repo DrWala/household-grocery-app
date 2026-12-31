@@ -39,14 +39,14 @@ export function Lists() {
   return (
     <>
       <div className="top"><div className="top-title"><h1>Shopping lists</h1>{household && <div className="muted">{household}</div>}</div></div>
-      <div className="actions">
-        <button className="btn primary" onClick={() => go('need')}>Plan shopping list</button>
-        <button className="btn" onClick={() => go('recent')}>Recently bought</button>
-      </div>
       <div className="stack">
         {places.map((p) => <PlaceCard key={p.id} place={{ id: p.id, name: p.name as string }} toBuy={entries(p.id, 'to_buy')} inBasket={entries(p.id, 'in_basket')} waitingByShop={waitingByShop(p.id)} />)}
       </div>
       {places.length === 0 && <p className="empty">No places yet. Add a place in Settings.</p>}
+      <div className="bar"><div className="actions">
+        <button className="btn primary" onClick={() => go('need')}>Plan shopping list</button>
+        <button className="btn" onClick={() => go('recent')}>Recently bought</button>
+      </div></div>
     </>
   )
 }

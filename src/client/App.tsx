@@ -36,15 +36,15 @@ function Shell() {
   const fromList = p[0] === 'inventory' && hashQuery().has('new')
   const tab = fromList ? 'lists' : ['inventory', 'settings'].includes(p[0]) ? p[0] : 'lists'
   return (
-    <div className={'app' + (showsTabs(p, fromList) ? '' : ' no-tabs')}>
+    <div className="app">
       <SyncStatus householdName={householdLabel(session.households, householdId)} />
       <Notices db={session.db} householdId={householdId} />
-      <PullToRefresh onRefresh={() => engine.syncNow(householdId)}><main>{screen}</main></PullToRefresh>
       {showsTabs(p, fromList) && <nav className="tabs" aria-label="Main">
         {[['lists', '', 'Lists'], ['inventory', 'inventory', 'Inventory'], ['settings', 'settings', 'Settings']].map(([k, path, label]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(path)}>{label}</button>
         ))}
       </nav>}
+      <PullToRefresh onRefresh={() => engine.syncNow(householdId)}><main>{screen}</main></PullToRefresh>
     </div>
   )
 }

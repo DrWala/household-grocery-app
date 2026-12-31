@@ -52,7 +52,7 @@ export function Inventory() {
 
   return (
     <>
-      <Top title="Inventory" sub={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} backLabel={null} right={<button className="btn small primary" onClick={() => openSheet(null)}>Add item</button>} />
+      <Top title="Inventory" sub={`${items.length} ${items.length === 1 ? 'item' : 'items'}`} backLabel={null} />
       <input className="search" type="search" placeholder="Search the inventory" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the inventory" />
       <div className="seg" role="group" aria-label="Browse by">
         <button className={by === 'category' ? 'on' : ''} onClick={() => setBy('category')}>By category</button>
@@ -91,6 +91,7 @@ export function Inventory() {
         </button>
       )}
       {items.length === 0 && !q.trim() && <p className="empty">No items yet. Tap Add item to start your inventory.</p>}
+      {!sheet && <div className="bar"><button className="btn primary big" onClick={() => openSheet(null)}>Add item</button></div>}
       {sheet && <ItemSheet key={sheet.key} id={sheet.id} defaults={sheet.defaults} then={then} onClose={(added) => { setSheet(null); if (then) { setThen(null); location.replace(`#/${then.back}${added ? `${then.back.includes('?') ? '&' : '?'}added=${added}` : ''}`) } }} onOpen={(id) => openSheet(id)} onRemember={(d) => setRemembered((r) => ({ ...r, ...d }))} />}
     </>
   )

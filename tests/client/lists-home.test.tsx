@@ -101,3 +101,20 @@ describe('which household', () => {
     expect(screen.queryByText('Our home')).toBeNull()
   })
 })
+
+describe('thumb reach', () => {
+  it('pins Plan shopping list and Recently bought in a bar at the bottom', async () => {
+    wrap()
+    const plan = await screen.findByRole('button', { name: 'Plan shopping list' })
+    expect(plan.closest('.bar')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Recently bought' }).closest('.bar')).not.toBeNull()
+  })
+  it('puts the tab bar at the top, stuck there while the page scrolls', () => {
+    const css = readFileSync('src/client/styles.css', 'utf8')
+    const rule = css.match(/\.tabs\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(rule).toMatch(/position:\s*sticky/)
+    expect(rule).toMatch(/top:\s*0/)
+    expect(rule).not.toMatch(/(^|[\s;{])bottom:/)
+  })
+})
+
